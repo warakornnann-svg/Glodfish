@@ -25,15 +25,22 @@
  */
 
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
 
-// ===================== 1. ตั้งค่า Wi-Fi =====================
+// ===================== 1. ตั้งค่า Wi-Fi & Telegram Bot =====================
 const char* WIFI_SSID = "vivox200fe";
 const char* WIFI_PASS = "220152nan";
 const char* MDNS_HOST = "goldfish"; // http://goldfish.local
+
+// Telegram Bot (@Goldfishnan_bot)
+// ปล่อย telegramChatId ว่างไว้ บอร์ดจะดึง Chat ID อัตโนมัติเมื่อคุณกด Start (/start) ในแชทบอท
+const char* TELEGRAM_BOT_TOKEN = "9180625746:AAHmb_Rf1C57ZF95ZG4zOo1jpiPK1hS9Lwg";
+String      telegramChatId     = "";
 
 // ===================== 2. กำหนดขา GPIO ตามที่ต่อจริง =====================
 constexpr int ONE_WIRE_BUS = 19; // GPIO 19 : เซ็นเซอร์อุณหภูมิ DS18B20
@@ -96,10 +103,19 @@ bool  phAdcValid      = false;
 bool  tdsAdcValid     = false;
 bool  heaterOn        = false;
 
-unsigned long lastSensorMs     = 0;
-unsigned long lastHistoryMs    = 0;
-unsigned long lastWifiChkMs    = 0;
-bool          wasWifiConnected = false;
+unsigned long lastSensorMs          = 0;
+unsigned long lastHistoryMs         = 0;
+unsigned long lastWifiChkMs         = 0;
+bool          wasWifiConnected      = false;
+
+// สถานะ Telegram Bot
+long          lastTelegramUpdateId     = 0;
+unsigned long lastTelegramPollMs       = 0;
+unsigned long lastTelegramAlertMs      = 0;
+bool          lastNotifiedHeaterOn     = false;
+bool          telegramStateInitialized = false;
+constexpr unsigned long TELEGRAM_POLL_MS           = 15000;  // เช็กข้อความบอททุก 15 วินาที
+constexpr unsigned long TELEGRAM_ALERT_COOLDOWN_MS = 300000; // เว้นระยะแจ้งเตือนวิกฤตทุก 5 นาที
 
 // ===================== 5. ฟังก์ชันช่วยควบคุมรีเลย์ =====================
 void setRelay(int pin, bool on) {
@@ -447,6 +463,146 @@ void connectWiFi() {
   }
 }
 
+// ===================== 11.5 แจ้งเตือนผ่าน Telegram Bot =====================
+String urlEncode(const String& str) {
+  String out = "";
+  const char* hex = "0123456789ABCDEF";
+  for (size_t i = 0; i < str.length(); i++) {
+    unsigned char c = (unsigned char)str[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+      out += (char)c;
+    } else if (c == ' ') {
+      out += "%20";
+    } else {
+      out += '%';
+      out += hex[(c >> 4) & 0x0F];
+      out += hex[c & 0x0F];
+    }
+  }
+  return out;
+}
+
+String buildTelegramStatusText(const String& title) {
+  String msg = title + "\n";
+  msg += "อุณหภูมิน้ำ: " + (tempSensorValid ? String(currentTemp, 1) + " °C" : String("ไม่พบเซ็นเซอร์")) + "\n";
+  msg += "ค่า pH: " + String(currentPh, 2) + "\n";
+  msg += "ค่า TDS: " + String(currentTds) + " ppm\n";
+  msg += "ฮีตเตอร์: " + String(heaterOn ? "กำลังทำงาน (ON)" : "ปิดอยู่ (OFF)") + " [" + heaterControlMode + "]\n";
+  msg += "ปั๊มลม: ทำงานต่อเนื่อง 24 ชม.\n";
+  msg += "IP บอร์ด: " + WiFi.localIP().toString();
+  return msg;
+}
+
+bool sendTelegramMessage(const String& text) {
+  if (WiFi.status() != WL_CONNECTED || telegramChatId.length() == 0) return false;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  String url = "https://api.telegram.org/bot" + String(TELEGRAM_BOT_TOKEN) +
+               "/sendMessage?chat_id=" + telegramChatId +
+               "&text=" + urlEncode(text);
+  http.setTimeout(4000);
+  if (!http.begin(client, url)) return false;
+  int code = http.GET();
+  http.end();
+  if (code == 200) {
+    Serial.println("[Telegram] ส่งแจ้งเตือนสำเร็จ");
+    return true;
+  }
+  Serial.printf("[Telegram] ส่งไม่สำเร็จ (HTTP %d)\n", code);
+  return false;
+}
+
+void pollTelegramUpdates() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  String url = "https://api.telegram.org/bot" + String(TELEGRAM_BOT_TOKEN) + "/getUpdates?limit=1";
+  if (lastTelegramUpdateId > 0) {
+    url += "&offset=" + String(lastTelegramUpdateId + 1);
+  }
+  http.setTimeout(4000);
+  if (!http.begin(client, url)) return;
+  int code = http.GET();
+  if (code != 200) {
+    http.end();
+    return;
+  }
+  String payload = http.getString();
+  http.end();
+
+  int updIdx = payload.indexOf("\"update_id\":");
+  if (updIdx < 0) return;
+
+  long updId = payload.substring(updIdx + 12).toInt();
+  if (updId <= lastTelegramUpdateId) return;
+  lastTelegramUpdateId = updId;
+
+  int chatIdx = payload.indexOf("\"chat\":{\"id\":");
+  if (chatIdx >= 0) {
+    int idStart = chatIdx + 13;
+    int idEnd = idStart;
+    while (idEnd < (int)payload.length() && (payload[idEnd] == '-' || isDigit(payload[idEnd]))) {
+      idEnd++;
+    }
+    String detectedId = payload.substring(idStart, idEnd);
+    if (detectedId.length() > 0) {
+      bool isNewChat = (telegramChatId != detectedId);
+      telegramChatId = detectedId;
+      Serial.println("[Telegram] ตรวจพบ Chat ID: " + telegramChatId);
+
+      if (isNewChat || payload.indexOf("/start") >= 0 || payload.indexOf("/status") >= 0) {
+        sendTelegramMessage(buildTelegramStatusText("🐟 สถานะตู้ปลาทองอัจฉริยะ"));
+      }
+    }
+  }
+}
+
+void checkTelegramAlerts() {
+  if (WiFi.status() != WL_CONNECTED || telegramChatId.length() == 0) return;
+
+  if (!telegramStateInitialized) {
+    telegramStateInitialized = true;
+    lastNotifiedHeaterOn = heaterOn;
+    return;
+  }
+
+  // 1) แจ้งเตือนทันทีเมื่อฮีตเตอร์เปลี่ยนสถานะ เปิด/ปิด
+  if (heaterOn != lastNotifiedHeaterOn) {
+    lastNotifiedHeaterOn = heaterOn;
+    String title = heaterOn ? "🔥 ฮีตเตอร์เปิดทำงาน (น้ำเย็น)" : "✅ ฮีตเตอร์ปิดการทำงานแล้ว";
+    sendTelegramMessage(buildTelegramStatusText(title));
+  }
+
+  // 2) แจ้งเตือนค่าคุณภาพน้ำผิดปกติ (เว้นระยะ 5 นาทีกันส่งถี่เกินไป)
+  unsigned long now = millis();
+  if (lastTelegramAlertMs != 0 && now - lastTelegramAlertMs < TELEGRAM_ALERT_COOLDOWN_MS) return;
+
+  String alertReasons = "";
+  if (!tempSensorValid) {
+    alertReasons += "- ไม่พบเซ็นเซอร์อุณหภูมิ DS18B20\n";
+  } else if (currentTemp < 20.0f) {
+    alertReasons += "- อุณหภูมิน้ำต่ำกว่า 20 °C\n";
+  } else if (currentTemp > 28.0f) {
+    alertReasons += "- อุณหภูมิน้ำสูงเกิน 28 °C\n";
+  }
+  if (currentPh < 6.8f || currentPh > 7.8f) {
+    alertReasons += "- ค่า pH อยู่นอกช่วงปลอดภัย (6.8-7.8)\n";
+  }
+  if (currentTds > 400) {
+    alertReasons += "- ค่า TDS สูงเกิน 400 ppm (ควรเปลี่ยนน้ำ)\n";
+  }
+
+  if (alertReasons.length() > 0) {
+    lastTelegramAlertMs = now;
+    sendTelegramMessage(buildTelegramStatusText("⚠️ แจ้งเตือนคุณภาพน้ำผิดปกติ\n" + alertReasons));
+  }
+}
+
 // ===================== 12. SETUP & LOOP =====================
 void setup() {
   Serial.begin(115200);
@@ -501,6 +657,13 @@ void loop() {
                   PH_PIN, currentPh, phAdcValid ? "ADC_OK" : "NO_ADC",
                   TDS_PIN, currentTds, tdsAdcValid ? "ADC_OK" : "NO_ADC",
                   HEATER_PIN, heaterOn ? "ON" : "OFF");
+
+    checkTelegramAlerts();
+  }
+
+  if (now - lastTelegramPollMs >= TELEGRAM_POLL_MS) {
+    lastTelegramPollMs = now;
+    pollTelegramUpdates();
   }
 
   if (now - lastHistoryMs >= HISTORY_INTERVAL_MS) {

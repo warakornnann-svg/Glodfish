@@ -587,6 +587,41 @@
       margin-top: 8px;
     }
 
+    /* Telegram Card */
+    .tg-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .tg-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .tg-msg {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    .tg-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .tg-link:hover {
+      text-decoration: underline;
+    }
+
     /* Footer */
     footer {
       text-align: center;
@@ -836,6 +871,34 @@
       </div>
     </section>
 
+    <!-- Telegram Notification Card -->
+    <section class="card" aria-label="แจ้งเตือนผ่าน Telegram">
+      <div class="tg-row">
+        <div class="device-info">
+          <div class="device-ico" style="background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-border)" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 2 11 13" />
+              <path d="m22 2-7 20-4-9-9-4 20-7z" />
+            </svg>
+          </div>
+          <div>
+            <div class="sensor-name">แจ้งเตือนผ่าน Telegram</div>
+            <div class="sensor-sub">
+              บอท <a class="tg-link" href="https://t.me/Goldfishnan_bot" target="_blank" rel="noopener">@Goldfishnan_bot</a> • กด Start ในแชทบอทก่อนกดดึง Chat ID
+            </div>
+          </div>
+        </div>
+        <span id="tg-badge" class="pill">ยังไม่เชื่อม Chat ID</span>
+      </div>
+
+      <div class="tg-actions">
+        <input id="tg-chat-id" class="input" type="text" placeholder="Chat ID (ดึงอัตโนมัติได้)" aria-label="Telegram Chat ID" onchange="saveTelegramChatId()">
+        <button type="button" class="btn" onclick="detectTelegramChatId()">ดึง Chat ID อัตโนมัติ</button>
+        <button type="button" class="btn btn-primary" onclick="sendTelegramStatusNow()">ส่งสถานะตอนนี้</button>
+      </div>
+      <div id="tg-feedback" class="tg-msg"></div>
+    </section>
+
     <!-- Simple Trend Chart -->
     <section class="card" aria-label="แนวโน้มคุณภาพน้ำ">
       <div class="section-head" style="margin-bottom:4px">
@@ -858,9 +921,14 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
+    const TELEGRAM_BOT_TOKEN = '9180625746:AAHmb_Rf1C57ZF95ZG4zOo1jpiPK1hS9Lwg';
+
     const state = {
-      mode: localStorage.getItem('goldfish_mode') || 'live', // 'live' | 'demo'
+      mode: localStorage.getItem('goldfish_mode') || (location.protocol === 'https:' ? 'demo' : 'live'), // 'live' | 'demo'
       espIp: localStorage.getItem('goldfish_esp_ip') || 'goldfish.local',
+      tgChatId: localStorage.getItem('goldfish_tg_chat_id') || '',
+      lastTgAlertAt: 0,
+      lastTgHeaterState: null,
       temp: 24.2,
       ph: 7.20,
       tds: 215,
@@ -1169,8 +1237,10 @@
         if (!historyLoaded) fetchEspHistory();
         pushHistoryPoint(nowTimeStr().slice(0, 5), state.temp, state.ph, state.tds);
         renderAll();
+        checkWebTelegramAlerts();
       } catch (_) {
-        setConnStatus('danger', 'เชื่อมต่อบอร์ดไม่ได้');
+        const httpsHint = location.protocol === 'https:' ? ' (HTTPS บล็อก IP ภายใน)' : '';
+        setConnStatus('danger', 'เชื่อมต่อบอร์ดไม่ได้' + httpsHint);
       } finally {
         fetchInFlight = false;
       }
@@ -1285,9 +1355,118 @@
       fetchEspStatus();
     }
 
+    /* ---------- Telegram Bot Integration ---------- */
+    function updateTelegramBadge() {
+      const badge = el('tg-badge');
+      if (state.tgChatId) {
+        badge.className = 'pill ok';
+        badge.innerHTML = '<span class="dot"></span>พร้อมแจ้งเตือน';
+      } else {
+        badge.className = 'pill';
+        badge.textContent = 'ยังไม่เชื่อม Chat ID';
+      }
+    }
+
+    function setTgFeedback(msg, isError = false) {
+      const box = el('tg-feedback');
+      box.textContent = msg;
+      box.style.color = isError ? 'var(--danger)' : 'var(--ok)';
+    }
+
+    function saveTelegramChatId() {
+      state.tgChatId = el('tg-chat-id').value.trim();
+      try { localStorage.setItem('goldfish_tg_chat_id', state.tgChatId); } catch (_) {}
+      updateTelegramBadge();
+    }
+
+    async function detectTelegramChatId() {
+      setTgFeedback('กำลังค้นหา Chat ID จาก @Goldfishnan_bot...', false);
+      el('tg-feedback').style.color = 'var(--text-muted)';
+      try {
+        const resp = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates`, { signal: AbortSignal.timeout(6000) });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.description || 'Telegram API error');
+        const list = Array.isArray(data.result) ? data.result : [];
+        let foundId = '';
+        for (let i = list.length - 1; i >= 0; i--) {
+          const msg = list[i].message || list[i].channel_post;
+          if (msg && msg.chat && msg.chat.id !== undefined) {
+            foundId = String(msg.chat.id);
+            break;
+          }
+        }
+        if (!foundId) {
+          setTgFeedback('ยังไม่พบแชท กรุณาเปิด @Goldfishnan_bot แล้วกดปุ่ม Start ก่อนลองอีกครั้ง', true);
+          return;
+        }
+        state.tgChatId = foundId;
+        el('tg-chat-id').value = foundId;
+        try { localStorage.setItem('goldfish_tg_chat_id', foundId); } catch (_) {}
+        updateTelegramBadge();
+        setTgFeedback(`เชื่อมต่อ Chat ID (${foundId}) สำเร็จแล้ว`);
+      } catch (e) {
+        setTgFeedback('ดึง Chat ID ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่', true);
+      }
+    }
+
+    function buildWebTelegramText(title) {
+      return [
+        title,
+        `อุณหภูมิน้ำ: ${state.tempValid ? state.temp.toFixed(1) + ' °C' : 'ไม่พบเซ็นเซอร์'}`,
+        `ค่า pH: ${state.ph.toFixed(2)}`,
+        `ค่า TDS: ${Math.round(state.tds)} ppm`,
+        `ฮีตเตอร์: ${state.heaterOn ? 'กำลังทำงาน (ON)' : 'ปิดอยู่ (OFF)'}`,
+        'ปั๊มลม: ทำงานต่อเนื่อง 24 ชม.'
+      ].join('\n');
+    }
+
+    async function sendTelegramText(text) {
+      if (!state.tgChatId) return false;
+      const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage?chat_id=${encodeURIComponent(state.tgChatId)}&text=${encodeURIComponent(text)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const data = await resp.json();
+      return !!data.ok;
+    }
+
+    async function sendTelegramStatusNow() {
+      saveTelegramChatId();
+      if (!state.tgChatId) {
+        setTgFeedback('กรุณากด "ดึง Chat ID อัตโนมัติ" หรือกรอก Chat ID ก่อนส่ง', true);
+        return;
+      }
+      el('tg-feedback').style.color = 'var(--text-muted)';
+      el('tg-feedback').textContent = 'กำลังส่งสถานะไปยัง Telegram...';
+      try {
+        const ok = await sendTelegramText(buildWebTelegramText('🐟 สถานะตู้ปลาทองอัจฉริยะ'));
+        if (ok) setTgFeedback('ส่งสถานะไปยัง Telegram เรียบร้อยแล้ว');
+        else setTgFeedback('ส่งไม่สำเร็จ กรุณาตรวจสอบ Chat ID และกด Start ที่บอทก่อน', true);
+      } catch (_) {
+        setTgFeedback('เชื่อมต่อ Telegram ไม่สำเร็จ', true);
+      }
+    }
+
+    function checkWebTelegramAlerts() {
+      if (!state.tgChatId) return;
+      if (state.lastTgHeaterState !== null && state.lastTgHeaterState !== state.heaterOn) {
+        const title = state.heaterOn ? '🔥 ฮีตเตอร์เปิดทำงาน' : '✅ ฮีตเตอร์ปิดแล้ว';
+        sendTelegramText(buildWebTelegramText(title)).catch(() => {});
+      }
+      state.lastTgHeaterState = state.heaterOn;
+
+      const now = Date.now();
+      if (now - state.lastTgAlertAt < 300000) return;
+      const critical = !state.tempValid || state.temp < 20.0 || state.temp > 28.0 || state.ph < 6.8 || state.ph > 7.8 || state.tds > 400;
+      if (critical) {
+        state.lastTgAlertAt = now;
+        sendTelegramText(buildWebTelegramText('⚠️ แจ้งเตือนคุณภาพน้ำผิดปกติ')).catch(() => {});
+      }
+    }
+
     /* ---------- Init ---------- */
     window.addEventListener('DOMContentLoaded', () => {
       el('esp-ip').value = state.espIp;
+      el('tg-chat-id').value = state.tgChatId;
+      updateTelegramBadge();
       initChart();
       setMode(state.mode);
     });

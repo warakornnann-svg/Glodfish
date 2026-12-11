@@ -1454,7 +1454,7 @@
       state.lastTgHeaterState = state.heaterOn;
 
       const now = Date.now();
-      if (now - state.lastTgAlertAt < 300000) return;
+      if (now - state.lastTgAlertAt < 15 * 60 * 1000) return;
       const critical = !state.tempValid || state.temp < 20.0 || state.temp > 28.0 || state.ph < 6.8 || state.ph > 7.8 || state.tds > 400;
       if (critical) {
         state.lastTgAlertAt = now;

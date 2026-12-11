@@ -112,10 +112,12 @@ bool          wasWifiConnected      = false;
 long          lastTelegramUpdateId     = 0;
 unsigned long lastTelegramPollMs       = 0;
 unsigned long lastTelegramAlertMs      = 0;
+unsigned long lastTelegramReportMs     = 0;
 bool          lastNotifiedHeaterOn     = false;
 bool          telegramStateInitialized = false;
-constexpr unsigned long TELEGRAM_POLL_MS           = 15000;  // เช็กข้อความบอททุก 15 วินาที
-constexpr unsigned long TELEGRAM_ALERT_COOLDOWN_MS = 300000; // เว้นระยะแจ้งเตือนวิกฤตทุก 5 นาที
+constexpr unsigned long TELEGRAM_POLL_MS            = 15000UL;                    // เช็กข้อความบอททุก 15 วินาที
+constexpr unsigned long TELEGRAM_ALERT_COOLDOWN_MS  = 15UL * 60UL * 1000UL;       // แจ้งเตือนวิกฤตซ้ำทุก 15 นาที
+constexpr unsigned long TELEGRAM_REPORT_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // รายงานสถานะปกติอัตโนมัติทุก 6 ชั่วโมง
 
 // ===================== 5. ฟังก์ชันช่วยควบคุมรีเลย์ =====================
 void setRelay(int pin, bool on) {
@@ -568,8 +570,11 @@ void checkTelegramAlerts() {
   if (!telegramStateInitialized) {
     telegramStateInitialized = true;
     lastNotifiedHeaterOn = heaterOn;
+    lastTelegramReportMs = millis();
     return;
   }
+
+  unsigned long now = millis();
 
   // 1) แจ้งเตือนทันทีเมื่อฮีตเตอร์เปลี่ยนสถานะ เปิด/ปิด
   if (heaterOn != lastNotifiedHeaterOn) {
@@ -578,8 +583,13 @@ void checkTelegramAlerts() {
     sendTelegramMessage(buildTelegramStatusText(title));
   }
 
-  // 2) แจ้งเตือนค่าคุณภาพน้ำผิดปกติ (เว้นระยะ 5 นาทีกันส่งถี่เกินไป)
-  unsigned long now = millis();
+  // 2) รายงานสถานะปกติอัตโนมัติทุก 6 ชั่วโมง
+  if (now - lastTelegramReportMs >= TELEGRAM_REPORT_INTERVAL_MS) {
+    lastTelegramReportMs = now;
+    sendTelegramMessage(buildTelegramStatusText("🕒 รายงานสถานะตู้ปลาประจำรอบ (ทุก 6 ชม.)"));
+  }
+
+  // 3) แจ้งเตือนค่าคุณภาพน้ำผิดปกติ (เตือนซ้ำทุก 15 นาทีหากยังผิดปกติค้างอยู่)
   if (lastTelegramAlertMs != 0 && now - lastTelegramAlertMs < TELEGRAM_ALERT_COOLDOWN_MS) return;
 
   String alertReasons = "";

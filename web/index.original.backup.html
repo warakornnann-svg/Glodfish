@@ -1,0 +1,2481 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Smart Goldfish Aquarium — IoT Dashboard</title>
+  
+  <!-- Google Fonts: Prompt & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            ocean: {
+              950: '#060d1f',
+              900: '#0a1738',
+              850: '#0d204d',
+              800: '#112960',
+              700: '#173982',
+            },
+            cyan: {
+              400: '#22d3ee',
+              500: '#06b6d4',
+            },
+            emerald: {
+              400: '#34d399',
+              500: '#10b981',
+            },
+            amber: {
+              400: '#fbbf24',
+              500: '#f59e0b',
+            },
+            rose: {
+              500: '#f43f5e',
+              600: '#e11d48',
+            }
+          },
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #060d1f;
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(6, 182, 212, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.06) 0%, transparent 45%);
+      background-attachment: fixed;
+    }
+    
+    .glass-card {
+      background: rgba(10, 23, 56, 0.75);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    }
+    
+    .glass-card-interactive {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .glass-card-interactive:hover {
+      border-color: rgba(6, 182, 212, 0.35);
+      transform: translateY(-2px);
+      box-shadow: 0 12px 36px -4px rgba(6, 182, 212, 0.15);
+    }
+
+    /* Responsive Touch & Viewport Enhancements */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html {
+      -webkit-text-size-adjust: 100%;
+      scroll-behavior: smooth;
+    }
+    body {
+      padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    }
+    .touch-scroll {
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060d1f;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #173982;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #06b6d4;
+    }
+
+    /* =========================================================
+       AQUARIUM ANIMATIONS: GOLDFISH, HEATER, BUBBLES & POURING
+       ========================================================= */
+
+    /* 1. Swimming Goldfish Motion Path */
+    @keyframes fishPatrol {
+      0% {
+        left: 10%;
+        top: 55%;
+        transform: scaleX(1) rotate(0deg);
+      }
+      22% {
+        left: 45%;
+        top: 38%;
+        transform: scaleX(1) rotate(-3deg);
+      }
+      45% {
+        left: 78%;
+        top: 52%;
+        transform: scaleX(1) rotate(2deg);
+      }
+      49% {
+        left: 80%;
+        top: 50%;
+        transform: scaleX(1) rotate(0deg);
+      }
+      50% {
+        left: 80%;
+        top: 50%;
+        transform: scaleX(-1) rotate(0deg); /* Turn Around Smoothly */
+      }
+      72% {
+        left: 48%;
+        top: 65%;
+        transform: scaleX(-1) rotate(3deg);
+      }
+      95% {
+        left: 12%;
+        top: 42%;
+        transform: scaleX(-1) rotate(-2deg);
+      }
+      99% {
+        left: 10%;
+        top: 55%;
+        transform: scaleX(-1) rotate(0deg);
+      }
+      100% {
+        left: 10%;
+        top: 55%;
+        transform: scaleX(1) rotate(0deg); /* Turn Back */
+      }
+    }
+
+    /* Fin & Tail Wiggle Animation */
+    @keyframes tailWiggle {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(18deg) skewX(6deg); }
+    }
+    @keyframes finFlap {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-14deg); }
+    }
+
+    .goldfish-container {
+      position: absolute;
+      width: 68px;
+      height: 42px;
+      pointer-events: none;
+      z-index: 25;
+      animation: fishPatrol 18s ease-in-out infinite;
+      transition: filter 0.3s ease;
+    }
+    @media (min-width: 640px) {
+      .goldfish-container {
+        width: 90px;
+        height: 55px;
+      }
+    }
+
+    .goldfish-tail {
+      transform-origin: 22px 28px;
+      animation: tailWiggle 0.4s ease-in-out infinite;
+    }
+
+    .goldfish-pectoral {
+      transform-origin: 52px 34px;
+      animation: finFlap 0.7s ease-in-out infinite;
+    }
+
+    /* 2. Air Pump 24h Rising Bubbles */
+    @keyframes riseBubble {
+      0% {
+        transform: translateY(100%) scale(0.5);
+        opacity: 0;
+      }
+      20% {
+        opacity: 0.9;
+      }
+      80% {
+        opacity: 0.8;
+      }
+      100% {
+        transform: translateY(-280px) scale(1.15);
+        opacity: 0;
+      }
+    }
+
+    .bubble-stream {
+      position: absolute;
+      bottom: 12px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.9), rgba(34, 211, 238, 0.4));
+      box-shadow: 0 0 4px rgba(34, 211, 238, 0.5);
+      pointer-events: none;
+      z-index: 20;
+      animation: riseBubble linear infinite;
+    }
+
+    /* 3. Water Pouring Stream from Pipe (When ATO Pump runs) */
+    @keyframes waterPourStream {
+      0% {
+        height: 0%;
+        opacity: 0;
+      }
+      30% {
+        opacity: 0.9;
+      }
+      100% {
+        height: 100%;
+        opacity: 0.85;
+      }
+    }
+
+    @keyframes waterRipple {
+      0% {
+        transform: scale(0.6);
+        opacity: 0.9;
+      }
+      100% {
+        transform: scale(2.2);
+        opacity: 0;
+      }
+    }
+
+    .water-stream-flow {
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.8) 0%, rgba(6, 182, 212, 0.6) 80%, rgba(255, 255, 255, 0.8) 100%);
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.5);
+      animation: waterPourStream 0.4s ease-out forwards;
+    }
+
+    .water-splash-ring {
+      position: absolute;
+      width: 28px;
+      height: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      border-radius: 50%;
+      animation: waterRipple 0.8s ease-out infinite;
+    }
+
+    /* 4. Submerged Heater Thermal Glow & Waves */
+    @keyframes thermalPulseHeat {
+      0%, 100% {
+        box-shadow: 0 0 8px rgba(249, 115, 22, 0.6), inset 0 0 6px rgba(239, 68, 68, 0.8);
+        filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.8));
+      }
+      50% {
+        box-shadow: 0 0 20px rgba(249, 115, 22, 0.95), inset 0 0 12px rgba(239, 68, 68, 1);
+        filter: drop-shadow(0 0 16px rgba(249, 115, 22, 1));
+      }
+    }
+
+    @keyframes thermalPulseCool {
+      0%, 100% {
+        box-shadow: 0 0 8px rgba(6, 182, 212, 0.6), inset 0 0 6px rgba(14, 165, 233, 0.8);
+        filter: drop-shadow(0 0 8px rgba(6, 182, 212, 0.8));
+      }
+      50% {
+        box-shadow: 0 0 20px rgba(6, 182, 212, 0.95), inset 0 0 12px rgba(14, 165, 233, 1);
+        filter: drop-shadow(0 0 16px rgba(6, 182, 212, 1));
+      }
+    }
+
+    .heater-active-heating {
+      animation: thermalPulseHeat 1.2s ease-in-out infinite;
+    }
+
+    .heater-active-cooling {
+      animation: thermalPulseCool 1.2s ease-in-out infinite;
+    }
+
+    /* Wave Surface Motion */
+    @keyframes waveSurface {
+      0%, 100% { transform: translateX(0) scaleY(1); }
+      50% { transform: translateX(-25%) scaleY(0.92); }
+    }
+    .wave-surface-anim {
+      animation: waveSurface 5s ease-in-out infinite;
+    }
+
+    /* Tube Flow Animation */
+    @keyframes pipeDash {
+      to { stroke-dashoffset: -40; }
+    }
+    .pipe-active-flow {
+      stroke-dasharray: 6, 6;
+      animation: pipeDash 0.8s linear infinite;
+    }
+  </style>
+</head>
+
+<body class="text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-white">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-50 glass-card border-b border-white/10 px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-2.5 sm:gap-3">
+      
+      <!-- Logo & System Identity -->
+      <div class="flex items-center gap-2.5 sm:gap-3 w-full md:w-auto justify-between md:justify-start">
+        <div class="flex items-center gap-2.5 sm:gap-3">
+          <div class="relative flex items-center justify-center w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-tr from-cyan-600 via-teal-500 to-emerald-400 shadow-lg shadow-cyan-500/20 text-white shrink-0">
+            <i data-lucide="fish" class="w-5 h-5 sm:w-6 sm:h-6 animate-pulse"></i>
+            <span class="absolute -bottom-1 -right-1 flex h-2.5 w-2.5 sm:h-3.5 sm:w-3.5">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 sm:h-3.5 sm:w-3.5 bg-emerald-500 border-2 border-ocean-950"></span>
+            </span>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <h1 class="font-bold text-sm sm:text-base md:text-lg text-white tracking-wide">GoldfishCare IoT</h1>
+              <span class="text-[9px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">ESP32-S3</span>
+            </div>
+            <p class="text-[10px] sm:text-xs text-slate-400 truncate max-w-[200px] sm:max-w-xs md:max-w-none">ระบบตรวจวัดคุณภาพน้ำและควบคุมอุณหภูมิตู้ปลาทองอัจฉริยะ</p>
+          </div>
+        </div>
+
+        <!-- Connection Indicator Pill on Mobile Screen -->
+        <div class="flex md:hidden items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-mono shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+          <span>LIVE</span>
+        </div>
+      </div>
+
+      <!-- Live Status & Mode Switcher Controls -->
+      <div class="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 w-full md:w-auto">
+        <!-- Live Hardware / Sim Mode Switcher (Full width on mobile for easy finger tapping) -->
+        <div class="flex items-center bg-ocean-900/90 p-0.5 sm:p-1 rounded-xl border border-white/10 text-xs w-full sm:w-auto justify-center">
+          <button id="btn-mode-sim" onclick="setMode('sim')" class="flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all bg-cyan-500 text-white shadow-sm flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs min-h-[36px] sm:min-h-0">
+            <i data-lucide="flask-conical" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>โหมดจำลอง (Demo)</span>
+          </button>
+          <button id="btn-mode-live" onclick="setMode('live')" class="flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 rounded-lg font-medium transition-all text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs min-h-[36px] sm:min-h-0">
+            <i data-lucide="radio" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>ต่อบอร์ดจริง (ESP32)</span>
+          </button>
+        </div>
+
+        <!-- Audio Alert Sound Toggle (Web Audio API Synthesizer) -->
+        <button id="btn-sound-toggle" onclick="toggleSound()" title="เปิด/ปิดเสียงเตือนจำลอง" class="p-1.5 sm:p-2 rounded-xl border border-white/10 text-slate-400 hover:text-cyan-300 hover:bg-white/5 transition-all text-xs flex items-center gap-1.5 shrink-0 min-h-[36px] sm:min-h-0">
+          <i id="sound-icon" data-lucide="volume-x" class="w-4 h-4"></i>
+          <span class="hidden sm:inline text-[11px]" id="sound-label">เสียงเตือน</span>
+        </button>
+
+        <!-- Connection Indicator Pill (Desktop / Tablet) -->
+        <div id="conn-badge" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono shrink-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span id="conn-text">เชื่อมต่อเรียลไทม์ (2s)</span>
+        </div>
+
+        <!-- Last Synced -->
+        <div class="hidden lg:flex flex-col text-right shrink-0">
+          <span class="text-[10px] text-slate-500 uppercase tracking-wider">อัปเดตล่าสุด</span>
+          <span id="sync-time" class="text-xs font-mono text-cyan-300">--:--:--</span>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Live Hardware Connection Setup Modal / Bar (Hidden in Sim mode) -->
+  <div id="live-config-bar" class="hidden bg-ocean-900/95 border-b border-cyan-500/20 px-3 sm:px-4 py-2.5 text-xs">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="flex flex-wrap items-center gap-2 text-slate-300">
+        <i data-lucide="wifi" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+        <span>IP แอดเดรส ESP32-S3:</span>
+        <input id="esp-ip" type="text" value="192.168.4.1" placeholder="เช่น 192.168.1.150" class="bg-ocean-950 border border-white/20 rounded px-2.5 py-1 text-cyan-300 font-mono focus:outline-none focus:border-cyan-400 w-32 sm:w-36 text-xs">
+        <button onclick="applyEspIp()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-1 rounded font-medium transition-colors">เชื่อมต่อใหม่</button>
+      </div>
+      <div id="esp-diagnostics" class="flex flex-wrap items-center gap-2.5 text-slate-400 text-[11px] sm:text-xs font-mono">
+        <span>Endpoint: <code class="text-cyan-300">http://<span id="current-endpoint-ip">192.168.4.1</span>/api/status</code></span>
+        <span class="hidden md:inline text-white/20">|</span>
+        <span id="diag-rssi" class="text-emerald-400">Wi-Fi: -55 dBm</span>
+        <span class="hidden sm:inline text-white/20">•</span>
+        <span id="diag-heap" class="text-cyan-300">RAM: 178 KB</span>
+        <span class="hidden sm:inline text-white/20">•</span>
+        <span id="diag-uptime" class="text-slate-300">Uptime: 20m</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
+
+    <!-- Active Safety / Emergency Alert Banner -->
+    <section id="alert-banner" class="hidden rounded-2xl p-4 border transition-all duration-300 flex items-start sm:items-center justify-between gap-3 shadow-lg">
+      <div class="flex items-center gap-3">
+        <div id="alert-icon-box" class="p-2 rounded-xl">
+          <i id="alert-icon" data-lucide="alert-triangle" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h2 id="alert-title" class="font-semibold text-sm">การแจ้งเตือนสภาวะน้ำ</h2>
+          <p id="alert-desc" class="text-xs opacity-90">ระบบทำงานตามปกติ</p>
+        </div>
+      </div>
+      <span id="alert-time" class="text-xs font-mono opacity-75 shrink-0">เมื่อสักครู่</span>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 1: INTERACTIVE AQUARIUM & RESERVOIR SIMULATION DISPLAY -->
+    <!-- (With Swimming Goldfish, Heated Rod, 24h Bubbles, Water Refill) -->
+    <!-- ============================================================== -->
+    <section class="glass-card rounded-2xl p-3.5 sm:p-5 border border-cyan-500/20 relative overflow-hidden">
+      
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 shrink-0">
+            <i data-lucide="waves" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-semibold text-sm sm:text-base text-white">แบบจำลองสภาวะตู้ปลาและถังสำรองแบบอินเทอร์แอคทีฟ</h3>
+            <p class="text-[11px] sm:text-xs text-slate-400">แสดงการเคลื่อนไหวของปลาทอง, การทำงานของฮีตเตอร์, ฟองออกซิเจน 24 ชม., และการสูบเติมน้ำอัตโนมัติ</p>
+          </div>
+        </div>
+
+        <!-- Quick Tank Status Indicators -->
+        <div class="flex items-center gap-2 sm:gap-3 text-xs font-mono flex-wrap">
+          <div class="flex items-center gap-1.5 text-cyan-300 bg-cyan-500/10 px-2 sm:px-2.5 py-1 rounded-lg border border-cyan-500/20">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span>ระดับน้ำในตู้: <strong id="header-tank-pct">78%</strong></span>
+          </div>
+          <div class="flex items-center gap-1.5 text-blue-300 bg-blue-500/10 px-2 sm:px-2.5 py-1 rounded-lg border border-blue-500/20">
+            <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+            <span>ถังสำรอง: <strong id="header-res-pct">85%</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Visual Stage Grid (Aquarium 8 cols + Reservoir 4 cols) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+        
+        <!-- ========================================== -->
+        <!-- 1. The Main Fish Tank (8 Cols on Desktop) -->
+        <!-- ========================================== -->
+        <div class="lg:col-span-8 bg-gradient-to-b from-ocean-950/90 via-ocean-900/90 to-ocean-950/95 rounded-2xl border-2 border-cyan-500/30 p-2.5 sm:p-4 relative overflow-hidden flex flex-col justify-between min-h-[290px] sm:min-h-[340px] md:min-h-[360px] shadow-2xl">
+          
+          <!-- Tank Glass Rims & Top Lighting Accent -->
+          <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-cyan-500/40 via-white/60 to-cyan-500/40 z-30 opacity-80"></div>
+          <div class="absolute top-1.5 left-4 right-4 h-8 bg-gradient-to-b from-white/10 to-transparent pointer-events-none z-20"></div>
+
+          <!-- Top Label Header -->
+          <div class="flex justify-between items-center z-30 gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 bg-ocean-950/80 px-2 sm:px-2.5 py-1 rounded-lg border border-white/10 text-[11px] sm:text-xs">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+              <span class="font-semibold text-white truncate max-w-[150px] sm:max-w-none">ตู้ปลาทองหลัก</span>
+            </div>
+            
+            <div id="tank-condition-pill" class="text-[11px] sm:text-xs px-2 sm:px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium flex items-center gap-1.5 shrink-0">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+              <span id="tank-condition-text">สภาวะปกติ สมบูรณ์</span>
+            </div>
+          </div>
+
+          <!-- ============================================================== -->
+          <!-- SWIMMING GOLDFISH ANIMATED SVG (Realistic Oranda / Ryukin Shape) -->
+          <!-- ============================================================== -->
+          <div id="animated-goldfish" class="goldfish-container">
+            <svg viewBox="0 0 100 65" class="w-full h-full drop-shadow-lg filter">
+              <defs>
+                <linearGradient id="fishBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ff7a18" />
+                  <stop offset="50%" stop-color="#ff9a3c" />
+                  <stop offset="100%" stop-color="#e65100" />
+                </linearGradient>
+                <linearGradient id="fishBellyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9" />
+                  <stop offset="100%" stop-color="#ffe0b2" stop-opacity="0.3" />
+                </linearGradient>
+                <linearGradient id="finGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ffa726" stop-opacity="0.85" />
+                  <stop offset="100%" stop-color="#ff7043" stop-opacity="0.4" />
+                </linearGradient>
+              </defs>
+
+              <!-- Flowing Tail Fins (Animated Wiggle) -->
+              <g class="goldfish-tail">
+                <!-- Upper Big Caudal Fin -->
+                <path d="M 24 28 C 15 15, -4 6, -6 18 C -7 28, 8 32, 22 30 Z" fill="url(#finGrad)" />
+                <!-- Lower Flowing Caudal Fin -->
+                <path d="M 24 29 C 14 36, -8 44, -5 54 C -3 60, 10 46, 22 32 Z" fill="url(#finGrad)" />
+                <!-- Middle Translucent Fin Vein Lines -->
+                <path d="M 22 28 Q 5 20, -4 19 M 22 30 Q 3 35, -3 50" stroke="#ffcc80" stroke-width="0.75" fill="none" opacity="0.6"/>
+              </g>
+
+              <!-- Dorsal Fin (Top) -->
+              <path d="M 40 18 C 34 5, 22 8, 26 21 Z" fill="url(#finGrad)" />
+
+              <!-- Main Round Body (Classic Cute Goldfish Profile) -->
+              <ellipse cx="48" cy="30" rx="26" ry="17" fill="url(#fishBodyGrad)" />
+              <!-- White/Cream Belly Glow -->
+              <path d="M 32 32 C 34 44, 58 44, 66 32 C 60 40, 40 40, 32 32 Z" fill="url(#fishBellyGrad)" />
+
+              <!-- Oranda Head Wen / Crown (Characteristic bumpy cute head) -->
+              <circle cx="68" cy="24" r="5" fill="#f4511e" opacity="0.85" />
+              <circle cx="64" cy="20" r="4.5" fill="#e64a19" opacity="0.85" />
+              <circle cx="70" cy="28" r="4.5" fill="#ff5722" opacity="0.85" />
+
+              <!-- Eye -->
+              <circle cx="66" cy="27" r="4" fill="#ffffff" />
+              <circle cx="67.5" cy="27" r="2.2" fill="#0f172a" />
+              <circle cx="68.5" cy="26" r="0.9" fill="#ffffff" /> <!-- Glint -->
+
+              <!-- Gill Cover -->
+              <path d="M 58 24 C 54 28, 54 34, 58 37" stroke="#e65100" stroke-width="1.2" fill="none" opacity="0.7" />
+
+              <!-- Pectoral Fin (Animated Flap) -->
+              <g class="goldfish-pectoral">
+                <path d="M 54 34 C 50 44, 40 48, 42 42 C 44 38, 50 34, 54 34 Z" fill="url(#finGrad)" />
+              </g>
+            </svg>
+          </div>
+
+          <!-- ============================================================== -->
+          <!-- SUBMERGED DUAL-MODE HEATER / TEMPERATURE CONTROL ROD (Left)   -->
+          <!-- ============================================================== -->
+          <div class="absolute left-6 top-16 bottom-8 z-20 flex flex-col items-center">
+            <!-- Mounting Bracket & Cable -->
+            <div class="w-1.5 h-10 bg-slate-700 border-l border-white/20"></div>
+            <div class="w-5 h-3 rounded-t-sm bg-slate-800 border border-white/20"></div>
+
+            <!-- Heater Glass Tube -->
+            <div id="heater-tube" class="w-4 flex-1 rounded-b-xl bg-slate-900/80 border border-white/30 relative flex flex-col items-center justify-between py-2 transition-all duration-500">
+              <!-- Internal Temperature Sensor Tip -->
+              <div class="w-2 h-2 rounded-full bg-cyan-400/80 mb-1"></div>
+              
+              <!-- Heating/Cooling Coils (Turns orange when heating, blue when cooling) -->
+              <div id="heater-coils" class="w-2.5 flex-1 rounded space-y-1.5 flex flex-col justify-around py-1 transition-all duration-500">
+                <div class="h-1 rounded bg-slate-600 transition-colors"></div>
+                <div class="h-1 rounded bg-slate-600 transition-colors"></div>
+                <div class="h-1 rounded bg-slate-600 transition-colors"></div>
+                <div class="h-1 rounded bg-slate-600 transition-colors"></div>
+                <div class="h-1 rounded bg-slate-600 transition-colors"></div>
+              </div>
+
+              <!-- Power / Status LED -->
+              <div id="heater-led" class="w-2 h-2 rounded-full bg-slate-600 transition-all duration-300"></div>
+            </div>
+
+            <!-- Heater Label Tag -->
+            <div id="heater-status-tag" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-ocean-950/90 text-slate-400 border border-white/10 mt-1 whitespace-nowrap">
+              Heater: Standby
+            </div>
+          </div>
+
+          <!-- ============================================================== -->
+          <!-- 24-HOUR AIR PUMP DIFFUSER & CONTINUOUS BUBBLE STREAM           -->
+          <!-- ============================================================== -->
+          <div class="absolute left-16 bottom-2 z-20 flex items-center gap-1">
+            <div class="w-12 h-2 rounded-full bg-slate-700 border border-cyan-400/50 shadow-sm shadow-cyan-400/30"></div>
+            <span class="text-[9px] text-cyan-300 font-mono">Air 24h</span>
+          </div>
+
+          <!-- Rising Bubbles Particles Container -->
+          <div class="absolute left-16 bottom-4 w-12 h-64 overflow-hidden pointer-events-none z-20">
+            <div class="bubble-stream" style="left: 20%; width: 6px; height: 6px; animation-duration: 2.8s; animation-delay: 0s;"></div>
+            <div class="bubble-stream" style="left: 45%; width: 9px; height: 9px; animation-duration: 2.2s; animation-delay: 0.6s;"></div>
+            <div class="bubble-stream" style="left: 70%; width: 5px; height: 5px; animation-duration: 3.1s; animation-delay: 1.2s;"></div>
+            <div class="bubble-stream" style="left: 30%; width: 8px; height: 8px; animation-duration: 2.5s; animation-delay: 1.8s;"></div>
+            <div class="bubble-stream" style="left: 60%; width: 11px; height: 11px; animation-duration: 2.9s; animation-delay: 2.4s;"></div>
+          </div>
+
+          <!-- ============================================================== -->
+          <!-- ATO WATER REFILL INLET PIPE & POURING STREAM (Top Right)       -->
+          <!-- ============================================================== -->
+          <div class="absolute right-12 top-0 z-30 flex flex-col items-center">
+            <!-- Over-the-rim Pipe Nozzle -->
+            <div class="w-3.5 h-6 bg-slate-600 rounded-b-md border border-white/30 shadow-md"></div>
+            
+            <!-- Dynamic Water Stream (Visible ONLY when ATO Pump is active) -->
+            <div id="ato-water-stream" class="hidden w-2.5 h-28 water-stream-flow relative">
+              <!-- Ripple splashes at the bottom of the stream -->
+              <div class="water-splash-ring -bottom-1 -left-2"></div>
+              <div class="water-splash-ring -bottom-1 -left-2" style="animation-delay: 0.4s;"></div>
+            </div>
+          </div>
+
+          <!-- ============================================================== -->
+          <!-- FLOAT SWITCHES IN THE MAIN TANK (Right Wall)                  -->
+          <!-- ============================================================== -->
+          <div class="absolute right-2 sm:right-3 top-12 bottom-6 flex flex-col justify-between z-30 pointer-events-none">
+            <!-- Float 2: Overflow Cutoff Switch -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <div id="tag-float2" class="text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded bg-ocean-950/90 text-slate-300 border border-white/10 transition-colors whitespace-nowrap shadow">
+                ลูกลอย 2 (กันล้น)
+              </div>
+              <span id="dot-float2" class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-slate-700 border-2 border-ocean-950 transition-colors shadow"></span>
+            </div>
+
+            <!-- Float 1: Low Water / Refill Trigger Switch -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <div id="tag-float1" class="text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded bg-ocean-950/90 text-slate-300 border border-white/10 transition-colors whitespace-nowrap shadow">
+                ลูกลอย 1 (สั่งเติมน้ำ)
+              </div>
+              <span id="dot-float1" class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-emerald-500 border-2 border-ocean-950 transition-colors shadow"></span>
+            </div>
+          </div>
+
+          <!-- ============================================================== -->
+          <!-- DYNAMIC WATER BODY WITH ANIMATED SURFACE                      -->
+          <!-- ============================================================== -->
+          <div id="tank-water-body" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-cyan-950/90 via-cyan-900/60 to-cyan-500/35 border-t-2 border-cyan-400/60 transition-all duration-1000 ease-in-out z-10" style="height: 78%;">
+            <!-- Moving wave reflection on water surface -->
+            <div class="w-[200%] h-4 bg-gradient-to-b from-cyan-300/30 to-transparent absolute -top-2 left-0 wave-surface-anim rounded-full"></div>
+            <!-- Underwater Ambient Light Effect -->
+            <div class="absolute inset-0 bg-gradient-to-tr from-transparent via-cyan-500/5 to-white/5 pointer-events-none"></div>
+          </div>
+
+          <!-- Bottom Gravel / Substrate Floor -->
+          <div class="absolute bottom-0 left-0 right-0 h-3 bg-gradient-to-t from-amber-950/70 to-slate-800/80 border-t border-white/5 z-20"></div>
+
+        </div>
+
+        <!-- ============================================== -->
+        <!-- 2. The Reservoir Tank (4 Cols on Desktop)     -->
+        <!-- ============================================== -->
+        <div class="lg:col-span-4 bg-gradient-to-b from-ocean-950/90 via-ocean-900/90 to-ocean-950/95 rounded-2xl border-2 border-blue-500/30 p-2.5 sm:p-4 relative overflow-hidden flex flex-col justify-between min-h-[220px] sm:min-h-[260px] lg:min-h-[360px] shadow-2xl">
+          
+          <!-- Top Glass Rim -->
+          <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-blue-500/40 via-white/50 to-blue-500/40 z-30"></div>
+
+          <!-- Top Label -->
+          <div class="flex justify-between items-center z-30">
+            <div class="flex items-center gap-2 bg-ocean-950/80 px-2.5 py-1 rounded-lg border border-white/10 text-xs">
+              <i data-lucide="container" class="w-3.5 h-3.5 text-blue-400"></i>
+              <span class="font-semibold text-white">ถังน้ำสำรอง (Reservoir)</span>
+            </div>
+            <span id="reservoir-level-tag" class="text-xs font-mono text-blue-300 bg-blue-500/15 px-2 py-0.5 rounded border border-blue-500/30">85%</span>
+          </div>
+
+          <!-- Float 3 Sensor Diagnostic (Dry-run Safety) -->
+          <div class="z-30 my-auto text-center space-y-2.5 px-2">
+            <div id="float3-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold transition-all">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>ลูกลอย 3: มีน้ำพร้อมใช้งาน</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              สวิตช์ลูกลอยตัวที่ 3 ตรวจระดับน้ำในถังสำรอง หากน้ำหมดจะตัดปั๊มทันทีเพื่อ <strong>ป้องกันมอเตอร์ไหม้</strong>
+            </p>
+          </div>
+
+          <!-- Submersible Pump Representation at Bottom -->
+          <div class="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
+            <!-- Connecting Tubing going up and out -->
+            <div class="w-2 h-28 border-r-2 border-dashed border-cyan-400/80"></div>
+            <!-- Pump Block -->
+            <div id="submersible-pump-block" class="w-12 h-9 rounded-lg bg-slate-800 border-2 border-white/20 flex items-center justify-center text-slate-400 shadow-lg transition-colors">
+              <i id="pump-spin-icon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+            </div>
+            <span class="text-[9px] text-slate-400 mt-1 font-mono">ปั๊มน้ำ 12V</span>
+          </div>
+
+          <!-- Reservoir Water Level Body -->
+          <div id="reservoir-water-body" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-blue-950/90 via-blue-900/60 to-blue-500/35 border-t-2 border-blue-400/50 transition-all duration-1000 ease-in-out z-10" style="height: 85%;">
+            <div class="w-[200%] h-3 bg-blue-300/20 absolute -top-1.5 left-0 wave-surface-anim rounded-full"></div>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- External Tank Status & Diagnostics Bar (Placed outside the tanks so it never blocks the view!) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-5 mt-3">
+        <!-- Main Tank External Status (8 Cols) -->
+        <div class="lg:col-span-8 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-300 bg-ocean-950/80 px-3 sm:px-4 py-2.5 rounded-xl border border-cyan-500/20 shadow">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-emerald-300 font-medium">ปั๊มลมออกซิเจน: ทำงานต่อเนื่อง 24 ชม.</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-slate-400">สถานะปั๊มเติมน้ำ ATO:</span>
+            <span id="ato-status-label" class="font-mono text-cyan-300 font-semibold">สแตนด์บาย</span>
+          </div>
+        </div>
+
+        <!-- Reservoir External Status (4 Cols) -->
+        <div class="lg:col-span-4 flex items-center justify-between text-xs text-slate-300 bg-ocean-950/80 px-3 sm:px-4 py-2.5 rounded-xl border border-blue-500/20 shadow">
+          <span class="text-slate-400">ปั๊มน้ำถังสำรอง:</span>
+          <span id="reservoir-pump-status" class="text-emerald-400 font-mono font-medium">สแตนด์บาย</span>
+        </div>
+      </div>
+
+      <!-- Quick Interactive Animation Controls (Clean 2x2 grid on mobile, inline on desktop) -->
+      <div class="mt-4 pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        <div class="flex items-center gap-2 text-slate-300">
+          <i data-lucide="sparkles" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+          <span class="font-medium">แผงควบคุมแอนิเมชันสาธิต:</span>
+        </div>
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          <button onclick="simulateWaterDrop()" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-ocean-900 hover:bg-ocean-800 border border-white/10 text-cyan-300 transition-colors flex items-center justify-center gap-1.5 text-center min-h-[38px] active:scale-95">
+            <i data-lucide="arrow-down" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+            <span class="truncate">น้ำระเหยลดต่ำ</span>
+          </button>
+          <button onclick="simulateRefillStart()" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/40 text-white transition-colors flex items-center justify-center gap-1.5 text-center min-h-[38px] active:scale-95">
+            <i data-lucide="play" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
+            <span class="truncate">สูบเติมน้ำ (ATO)</span>
+          </button>
+          <button onclick="simulateHeaterTest('heat')" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 transition-colors flex items-center justify-center gap-1.5 text-center min-h-[38px] active:scale-95">
+            <i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400 shrink-0"></i>
+            <span class="truncate">ฮีตเตอร์อุ่นน้ำ</span>
+          </button>
+          <button onclick="simulateHeaterTest('cool')" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 border border-blue-500/40 text-blue-300 transition-colors flex items-center justify-center gap-1.5 text-center min-h-[38px] active:scale-95">
+            <i data-lucide="snowflake" class="w-3.5 h-3.5 text-blue-400 shrink-0"></i>
+            <span class="truncate">ฮีตเตอร์ทำความเย็น</span>
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 2: 3-PILLAR TELEMETRY GAUGES (BIG STAT CARDS)          -->
+    <!-- (Temperature DS18B20, pH Sensor, TDS Sensor)                    -->
+    <!-- ============================================================== -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
+      
+      <!-- Card 1: Temperature (DS18B20) -->
+      <div class="glass-card glass-card-interactive rounded-2xl p-4 sm:p-5 relative overflow-hidden flex flex-col justify-between">
+        <div class="absolute -right-6 -bottom-6 w-28 h-28 bg-cyan-500/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2 text-slate-300">
+              <span class="p-2 rounded-xl bg-cyan-500/15 text-cyan-400 border border-cyan-500/20">
+                <i data-lucide="thermometer" class="w-5 h-5"></i>
+              </span>
+              <div>
+                <h3 class="font-semibold text-sm text-white">อุณหภูมิน้ำ</h3>
+                <span class="text-[11px] text-slate-400">เซ็นเซอร์ DS18B20 กันน้ำ</span>
+              </div>
+            </div>
+            <span id="badge-temp" class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+              <span>เหมาะสม</span>
+            </span>
+          </div>
+
+          <!-- Main Value Gauge -->
+          <div class="my-3 sm:my-4 flex items-baseline gap-2">
+            <span id="val-temp" class="font-mono text-4xl sm:text-5xl font-bold tracking-tight text-white drop-shadow">24.2</span>
+            <span class="text-lg sm:text-xl text-slate-400 font-medium">°C</span>
+          </div>
+
+          <!-- Range Bar Indicator -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>ช่วงที่เหมาะสม: <strong class="text-cyan-300 font-mono">22.0 – 26.0 °C</strong></span>
+              <span id="temp-sub-status" class="text-emerald-400">เสถียร</span>
+            </div>
+            <div class="w-full bg-ocean-950/80 rounded-full h-2.5 p-0.5 border border-white/5 relative overflow-hidden">
+              <div id="bar-temp" class="bg-gradient-to-r from-blue-500 via-cyan-400 to-rose-400 h-full rounded-full transition-all duration-700" style="width: 55%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footnote / Thermal Controller Connection -->
+        <div class="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-xs text-slate-400">
+          <span class="flex items-center gap-1.5">
+            <i data-lucide="flame" id="card-heater-indicator" class="w-4 h-4 text-slate-500"></i>
+            <span id="card-heater-label">ฮีตเตอร์: สแตนด์บาย</span>
+          </span>
+          <span class="text-emerald-400 font-mono">ปรับอุณหภูมิ 2 ทิศทาง</span>
+        </div>
+      </div>
+
+      <!-- Card 2: Water Acidity (pH) -->
+      <div class="glass-card glass-card-interactive rounded-2xl p-4 sm:p-5 relative overflow-hidden flex flex-col justify-between">
+        <div class="absolute -right-6 -bottom-6 w-28 h-28 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2 text-slate-300">
+              <span class="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
+                <i data-lucide="droplet" class="w-5 h-5"></i>
+              </span>
+              <div>
+                <h3 class="font-semibold text-sm text-white">ความเป็นกรด-ด่าง</h3>
+                <span class="text-[11px] text-slate-400">Analog pH Probe Kit</span>
+              </div>
+            </div>
+            <span id="badge-ph" class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+              <span>เป็นกลางสมดุล</span>
+            </span>
+          </div>
+
+          <!-- Main Value Gauge -->
+          <div class="my-3 sm:my-4 flex items-baseline gap-2">
+            <span id="val-ph" class="font-mono text-4xl sm:text-5xl font-bold tracking-tight text-white drop-shadow">7.24</span>
+            <span class="text-lg sm:text-xl text-slate-400 font-medium">pH</span>
+          </div>
+
+          <!-- Range Bar Indicator -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>ช่วงที่เหมาะสม: <strong class="text-emerald-300 font-mono">7.0 – 7.5</strong> (ยอมรับได้ 6.8–7.8)</span>
+              <span id="ph-sub-status" class="text-emerald-400">ปลอดภัย</span>
+            </div>
+            <div class="w-full bg-ocean-950/80 rounded-full h-2.5 p-0.5 border border-white/5 relative overflow-hidden">
+              <div id="bar-ph" class="bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-500 h-full rounded-full transition-all duration-700" style="width: 52%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footnote -->
+        <div class="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-xs text-slate-400">
+          <span>สเกล: 0 (กรดเข้ม) – 14 (ด่างจัด)</span>
+          <span class="text-emerald-400 font-medium">เหงือกและผิวปลาปลอดภัย</span>
+        </div>
+      </div>
+
+      <!-- Card 3: Total Dissolved Solids (TDS) -->
+      <div class="glass-card glass-card-interactive rounded-2xl p-4 sm:p-5 relative overflow-hidden flex flex-col justify-between sm:col-span-2 lg:col-span-1">
+        <div class="absolute -right-6 -bottom-6 w-28 h-28 bg-amber-500/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2 text-slate-300">
+              <span class="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/20">
+                <i data-lucide="waves" class="w-5 h-5"></i>
+              </span>
+              <div>
+                <h3 class="font-semibold text-sm text-white">สารละลายรวม (TDS)</h3>
+                <span class="text-[11px] text-slate-400">Analog TDS Sensor</span>
+              </div>
+            </div>
+            <span id="badge-tds" class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>น้ำสะอาดบริสุทธิ์</span>
+            </span>
+          </div>
+
+          <!-- Main Value Gauge -->
+          <div class="my-3 sm:my-4 flex items-baseline gap-2">
+            <span id="val-tds" class="font-mono text-4xl sm:text-5xl font-bold tracking-tight text-white drop-shadow">215</span>
+            <span class="text-lg sm:text-xl text-slate-400 font-medium">ppm</span>
+          </div>
+
+          <!-- Range Bar Indicator -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>ช่วงที่เหมาะสม: <strong class="text-amber-300 font-mono">150 – 300 ppm</strong></span>
+              <span id="tds-sub-status" class="text-emerald-400">ของเสียต่ำ</span>
+            </div>
+            <div class="w-full bg-ocean-950/80 rounded-full h-2.5 p-0.5 border border-white/5 relative overflow-hidden">
+              <div id="bar-tds" class="bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-500 h-full rounded-full transition-all duration-700" style="width: 43%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footnote -->
+        <div class="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-xs text-slate-400">
+          <span>เกณฑ์อันตราย: &gt; 400-500 ppm</span>
+          <span class="text-slate-300">รอบถ่ายน้ำ: ปกติ</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 3: ACTUATORS CONTROL & SAFETY SYSTEM (No Fan)          -->
+    <!-- ============================================================== -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
+      
+      <!-- Actuator 1: Smart Temperature Control / Heater Rod -->
+      <div id="actuator-thermal-card" class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-3">
+              <div id="thermal-icon-box" class="w-10 h-10 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center transition-colors">
+                <i data-lucide="flame" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h4 class="text-sm font-semibold text-white">เครื่องปรับอุณหภูมิ (Heater)</h4>
+                <p class="text-[11px] text-slate-400">ทำความร้อน/เย็น อัตโนมัติ (22-26°C)</p>
+              </div>
+            </div>
+            <span id="badge-thermal-state" class="text-xs px-2.5 py-1 rounded-full font-mono bg-slate-800 text-slate-400">STANDBY</span>
+          </div>
+          <p id="thermal-desc-text" class="text-xs text-slate-300 mt-2">
+            ฮีตเตอร์ทำงาน 2 ทิศทาง: เพิ่มอุณหภูมิเมื่อ &lt; 22°C และลดอุณหภูมิเมื่อ &gt; 26°C
+          </p>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+          <span>ตรรกะควบคุม:</span>
+          <span class="text-cyan-300 font-mono">Hysteresis ±0.5°C</span>
+        </div>
+      </div>
+
+      <!-- Actuator 2: ATO Water Refill Pump -->
+      <div id="actuator-ato-card" class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-3">
+              <div id="ato-icon-box" class="w-10 h-10 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center transition-colors">
+                <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h4 class="text-sm font-semibold text-white">ปั๊มน้ำเติมอัตโนมัติ (ATO Pump)</h4>
+                <p class="text-[11px] text-slate-400">สูบน้ำชดเชยระเหยจากถังสำรอง</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <span id="badge-pump-state" class="text-xs px-2.5 py-1 rounded-full font-mono bg-slate-800 text-slate-400">OFF</span>
+              <span id="pump-timer" class="text-[10px] text-cyan-300 font-mono block mt-1">00:00</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-300 mt-2">
+            ทำงานเมื่อลูกลอย 1 ตรวจพบน้ำพร่อง มีระบบตัดอัตโนมัติ 3 นาทีป้องกันท่อหลุด
+          </p>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+          <span>ความปลอดภัย:</span>
+          <span class="text-emerald-400 font-mono">ตัดฉุกเฉินชั้น 1 & 2</span>
+        </div>
+      </div>
+
+      <!-- Actuator 3: Dedicated 24/7 Oxygen Air Pump -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between border border-emerald-500/30 bg-gradient-to-tr from-emerald-950/20 via-ocean-900/80 to-cyan-950/20 sm:col-span-2 lg:col-span-1">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center relative">
+                <i data-lucide="wind" class="w-5 h-5"></i>
+                <span class="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                </span>
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <h4 class="text-sm font-semibold text-white">ปั๊มลมเติมอากาศ (Air Pump)</h4>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">24 ชม.</span>
+                </div>
+                <p class="text-[11px] text-emerald-300/80">ระบบออกซิเจนหลักของปลาทอง</p>
+              </div>
+            </div>
+            <span class="text-xs px-2.5 py-1 rounded-full font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              ACTIVE
+            </span>
+          </div>
+          <p class="text-xs text-slate-300 mt-2">
+            เปิดต่อเนื่องตลอดเวลาเพื่อป้องกันภาวะขาดอากาศ ห้ามปิดผ่านหน้าเว็บ
+          </p>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+          <span>สถานะการทำงาน:</span>
+          <span class="text-emerald-400 font-mono font-medium">เปิดตลอด 24 ชั่วโมง</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 4: 24-HOUR HISTORICAL ANALYTICS CHART                  -->
+    <!-- ============================================================== -->
+    <section class="glass-card rounded-2xl p-3.5 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <i data-lucide="line-chart" class="w-5 h-5 text-cyan-400 shrink-0"></i>
+            <h3 class="font-semibold text-sm sm:text-base text-white">แนวโน้มสถิติคุณภาพน้ำย้อนหลัง (Telemetry History)</h3>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-400">บันทึกค่าทุก 5 นาที และประมวลผลแสดงภาพรวม 24 ชั่วโมง</p>
+        </div>
+
+        <!-- Chart Filter Controls -->
+        <div class="flex items-center gap-2 text-xs self-start sm:self-auto">
+          <button onclick="changeChartSpan('1h')" id="btn-span-1h" class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white transition-colors min-h-[32px] sm:min-h-[36px]">1 ชม.</button>
+          <button onclick="changeChartSpan('6h')" id="btn-span-6h" class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white transition-colors min-h-[32px] sm:min-h-[36px]">6 ชม.</button>
+          <button onclick="changeChartSpan('24h')" id="btn-span-24h" class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium min-h-[32px] sm:min-h-[36px]">24 ชม.</button>
+        </div>
+      </div>
+
+      <!-- Chart Canvas Wrapper (Adaptive height for mobile and desktop) -->
+      <div class="h-56 sm:h-64 md:h-72 lg:h-80 w-full relative">
+        <canvas id="telemetryChart"></canvas>
+      </div>
+
+      <!-- Legend & Safe Zone Explanation -->
+      <div class="mt-3 pt-3 border-t border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs text-slate-400">
+        <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+          <span class="flex items-center gap-1.5">
+            <span class="w-3 h-1 bg-cyan-400 rounded"></span>
+            อุณหภูมิน้ำ (°C)
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3 h-1 bg-emerald-400 rounded"></span>
+            ความเป็นกรด-ด่าง (pH)
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3 h-1 bg-amber-400 rounded"></span>
+            สารละลายรวม TDS (ppm)
+          </span>
+        </div>
+        <span class="text-[10px] sm:text-[11px] text-slate-500 font-mono">เกณฑ์ปลอดภัย: Temp 22-26°C | pH 7.0-7.5 | TDS 150-300ppm</span>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 5: PRESENTATION TEST SUITE (FOR SCHOOL DEMO)           -->
+    <!-- ============================================================== -->
+    <section class="glass-card rounded-2xl p-3.5 sm:p-5 border border-cyan-500/20">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sliders" class="w-5 h-5 text-amber-400 shrink-0"></i>
+          <h3 class="font-semibold text-sm sm:text-base text-white">แผงทดสอบสถานการณ์จำลองสำหรับการนำเสนอ (Presentation Test Suite)</h3>
+        </div>
+        <span class="text-[11px] sm:text-xs text-amber-300 font-medium bg-amber-500/10 px-2 sm:px-2.5 py-0.5 rounded border border-amber-500/20 self-start sm:self-auto">คลิกเพื่อสาธิตให้อาจารย์และกรรมการชม</span>
+      </div>
+      <p class="text-[11px] sm:text-xs text-slate-300 mb-3 sm:mb-4">
+        ทดสอบการทำงานอัตโนมัติของเครื่องปรับอุณหภูมิ (ฮีตเตอร์ทำความร้อน/เย็น) และกลไกความปลอดภัยของระบบเติมน้ำ:
+      </p>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
+        <button onclick="triggerScenario('normal')" class="p-2 sm:p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-medium text-left transition-all active:scale-[0.98] flex flex-col justify-between min-h-[58px]">
+          <span class="block font-semibold">1. สภาวะปกติ</span>
+          <span class="text-[10px] text-slate-400 block mt-0.5">ทุกค่าสมบูรณ์ (24°C)</span>
+        </button>
+
+        <button onclick="triggerScenario('hot')" class="p-2 sm:p-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-medium text-left transition-all active:scale-[0.98] flex flex-col justify-between min-h-[58px]">
+          <span class="block font-semibold">2. น้ำร้อนเกิน 26°C</span>
+          <span class="text-[10px] text-slate-400 block mt-0.5">ฮีตเตอร์ทำความเย็น</span>
+        </button>
+
+        <button onclick="triggerScenario('cold')" class="p-2 sm:p-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium text-left transition-all active:scale-[0.98] flex flex-col justify-between min-h-[58px]">
+          <span class="block font-semibold">3. น้ำเย็น &lt; 22°C</span>
+          <span class="text-[10px] text-slate-400 block mt-0.5">ฮีตเตอร์ทำความร้อน</span>
+        </button>
+
+        <button onclick="triggerScenario('low_water')" class="p-2 sm:p-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-xs font-medium text-left transition-all active:scale-[0.98] flex flex-col justify-between min-h-[58px]">
+          <span class="block font-semibold">4. น้ำลด (Float 1)</span>
+          <span class="text-[10px] text-slate-400 block mt-0.5">สูบเติมน้ำอัตโนมัติ</span>
+        </button>
+
+        <button onclick="triggerScenario('overflow')" class="p-2 sm:p-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-medium text-left transition-all active:scale-[0.98] flex flex-col justify-between min-h-[58px]">
+          <span class="block font-semibold">5. ตัดน้ำล้น (Float 2)</span>
+          <span class="text-[10px] text-slate-400 block mt-0.5">ตัดฉุกเฉินชั้น 1</span>
+        </button>
+
+        <button onclick="triggerScenario('empty_res')" class="p-2 sm:p-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium text-left transition-all active:scale-[0.98] flex flex-col justify-between min-h-[58px]">
+          <span class="block font-semibold">6. ถังหมด (Float 3)</span>
+          <span class="text-[10px] text-slate-400 block mt-0.5">บล็อกปั๊มกันไหม้</span>
+        </button>
+      </div>
+
+      <!-- Active Simulation Lifecycle Progress Banner -->
+      <div id="sim-lifecycle-banner" class="hidden mt-4 p-3 sm:p-3.5 rounded-xl bg-ocean-950/90 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+        <div class="flex items-center gap-2.5">
+          <span id="sim-ping-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping shrink-0"></span>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold text-white" id="sim-status-title">กำลังจำลองสถานการณ์</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono font-medium" id="sim-phase-badge">กำลังแก้ไขอัตโนมัติ</span>
+            </div>
+            <p class="text-[11px] text-slate-300" id="sim-status-desc">ระบบกำลังดำเนินการแก้ไขสภาวะน้ำและจะกลับคืนสู่สภาวะปกติอัตโนมัติ</p>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
+          <div class="flex-1 sm:w-36 bg-slate-800 rounded-full h-2 overflow-hidden border border-white/10">
+            <div id="sim-progress-bar" class="bg-gradient-to-r from-cyan-500 to-emerald-400 h-full w-0 transition-all duration-300"></div>
+          </div>
+          <button onclick="triggerScenario('normal')" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-white/10 shrink-0">
+            หยุด/รีเซ็ต
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Manual Parameter Tuner (Allows Teachers & Examiners to fine-tune values) -->
+      <div class="mt-4 pt-3 border-t border-white/10">
+        <button onclick="toggleManualTuner()" class="w-full flex items-center justify-between py-1.5 text-xs text-slate-300 hover:text-cyan-300 transition-colors">
+          <span class="flex items-center gap-2 font-medium">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-cyan-400"></i>
+            <span>🎛️ เครื่องมือปรับแต่งค่าด้วยตนเอง (Manual Parameter Tuner สำหรับทดสอบค่าอย่างละเอียด)</span>
+          </span>
+          <span id="manual-tuner-arrow" class="text-cyan-400 text-xs font-mono font-semibold">▼ เปิดแผงปรับแต่ง</span>
+        </button>
+
+        <div id="manual-tuner-drawer" class="hidden mt-3 p-3.5 sm:p-4 rounded-xl bg-ocean-950/90 border border-cyan-500/30 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Slider 1: Temperature -->
+            <div class="space-y-1.5 bg-ocean-900/50 p-3 rounded-xl border border-white/5">
+              <div class="flex justify-between text-xs">
+                <label for="slider-temp" class="text-slate-300 flex items-center gap-1.5">
+                  <i data-lucide="thermometer" class="w-4 h-4 text-cyan-400"></i>
+                  <span>อุณหภูมิน้ำ:</span>
+                </label>
+                <span id="slider-temp-val" class="font-mono text-cyan-300 font-bold text-sm">24.2 °C</span>
+              </div>
+              <input id="slider-temp" type="range" min="18.0" max="32.0" step="0.1" value="24.2" oninput="onManualTempChange(this.value)" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+              <div class="flex justify-between text-[10px] text-slate-400">
+                <span>18°C (ฮีตเตอร์อุ่น 🔥)</span>
+                <span class="text-emerald-400 font-medium">22-26°C ปกติ</span>
+                <span>32°C (ฮีตเตอร์เย็น ❄️)</span>
+              </div>
+            </div>
+
+            <!-- Slider 2: pH -->
+            <div class="space-y-1.5 bg-ocean-900/50 p-3 rounded-xl border border-white/5">
+              <div class="flex justify-between text-xs">
+                <label for="slider-ph" class="text-slate-300 flex items-center gap-1.5">
+                  <i data-lucide="droplet" class="w-4 h-4 text-emerald-400"></i>
+                  <span>ความเป็นกรด-ด่าง:</span>
+                </label>
+                <span id="slider-ph-val" class="font-mono text-emerald-300 font-bold text-sm">7.24 pH</span>
+              </div>
+              <input id="slider-ph" type="range" min="6.0" max="8.5" step="0.05" value="7.24" oninput="onManualPhChange(this.value)" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400">
+              <div class="flex justify-between text-[10px] text-slate-400">
+                <span>6.0 (กรดอันตราย)</span>
+                <span class="text-emerald-400 font-medium">7.0-7.5 ปลอดภัย</span>
+                <span>8.5 (ด่างอันตราย)</span>
+              </div>
+            </div>
+
+            <!-- Slider 3: TDS -->
+            <div class="space-y-1.5 bg-ocean-900/50 p-3 rounded-xl border border-white/5">
+              <div class="flex justify-between text-xs">
+                <label for="slider-tds" class="text-slate-300 flex items-center gap-1.5">
+                  <i data-lucide="waves" class="w-4 h-4 text-amber-400"></i>
+                  <span>สารละลายรวม TDS:</span>
+                </label>
+                <span id="slider-tds-val" class="font-mono text-amber-300 font-bold text-sm">215 ppm</span>
+              </div>
+              <input id="slider-tds" type="range" min="50" max="500" step="5" value="215" oninput="onManualTdsChange(this.value)" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-400">
+              <div class="flex justify-between text-[10px] text-slate-400">
+                <span>50 ppm</span>
+                <span class="text-amber-300 font-medium">150-300 เหมาะสม</span>
+                <span>500 ppm (ของเสียสูง)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Float Switches Toggles -->
+          <div class="pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span class="text-slate-400 font-medium">สลับสถานะสวิตช์ลูกลอย:</span>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" id="chk-float1" onchange="onManualFloatToggle(1, this.checked)" class="rounded bg-slate-800 border-white/20 text-cyan-500 focus:ring-0">
+                <span class="text-slate-300 text-[11px]">Float 1: จำลองน้ำพร่อง</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" id="chk-float2" onchange="onManualFloatToggle(2, this.checked)" class="rounded bg-slate-800 border-white/20 text-rose-500 focus:ring-0">
+                <span class="text-slate-300 text-[11px]">Float 2: จำลองน้ำแตะระดับสูงสุด</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" id="chk-float3" checked onchange="onManualFloatToggle(3, this.checked)" class="rounded bg-slate-800 border-white/20 text-emerald-500 focus:ring-0">
+                <span class="text-slate-300 text-[11px]">Float 3: ถังสำรองมีน้ำ</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 6: EVENT & ACTION LOG TABLE                            -->
+    <!-- ============================================================== -->
+    <section class="glass-card rounded-2xl p-3.5 sm:p-5">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="clipboard-list" class="w-5 h-5 text-slate-400 shrink-0"></i>
+          <h3 class="font-semibold text-sm sm:text-base text-white">ประวัติการทำงานของระบบ (System Event Log)</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="exportLogsToCsv()" class="text-xs text-cyan-300 hover:text-white px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 transition-colors flex items-center gap-1.5 min-h-[30px]">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>ส่งออก CSV</span>
+          </button>
+          <button onclick="clearEventLogs()" class="text-xs text-slate-400 hover:text-slate-200 px-2.5 py-1 rounded-lg hover:bg-white/5 transition-colors min-h-[30px]">ล้างรายการ</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto touch-scroll -mx-1 sm:mx-0">
+        <table class="w-full min-w-[500px] text-left text-xs">
+          <thead>
+            <tr class="border-b border-white/10 text-slate-400 font-medium">
+              <th class="py-2.5 px-3 whitespace-nowrap">เวลา</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">อุปกรณ์ / เซ็นเซอร์</th>
+              <th class="py-2.5 px-3">เหตุการณ์ / การสั่งการ</th>
+              <th class="py-2.5 px-3 text-right whitespace-nowrap">สถานะ</th>
+            </tr>
+          </thead>
+          <tbody id="event-log-tbody" class="divide-y divide-white/5 font-mono">
+            <!-- Dynamically populated rows -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="glass-card border-t border-white/10 py-5 sm:py-6 px-4 text-center text-xs text-slate-400 mt-auto">
+    <div class="max-w-7xl mx-auto space-y-1">
+      <p class="font-medium text-slate-300">โครงงานตู้ปลาทองอัจฉริยะด้วยไมโครคอนโทรลเลอร์ ESP32-S3 (Smart Goldfish Aquarium)</p>
+      <p>โรงเรียนนครระยองวิทยาคม(วัดโขดใต้) • จัดทำโดย นายวรากร วรกาญจน์ ชั้น ม.6/2</p>
+    </div>
+  </footer>
+
+  <!-- ============================================================== -->
+  <!-- APPLICATION LOGIC & ANIMATION CONTROLLER (JavaScript)          -->
+  <!-- ============================================================== -->
+  <script>
+    // State Management
+    let currentMode = 'sim'; // 'sim' or 'live'
+    let espBaseIp = '192.168.4.1';
+    let pollingInterval = null;
+    let atoTimerInterval = null;
+    let waterAnimInterval = null;
+    let atoSecondsCount = 0;
+
+    // Current Telemetry State
+    let state = {
+      temp: 24.2,
+      ph: 7.24,
+      tds: 215,
+      float1_low: false,
+      float2_overflow: false,
+      float3_res_ready: true,
+      thermal_mode: 'standby', // 'standby', 'heating', 'cooling'
+      ato_pump: false,
+      air_pump_24h: true, // Always true per project rules
+      tank_water_level: 78,
+      reservoir_level: 85,
+    };
+
+    // Telemetry Chart Setup with Dynamic Screen Responsiveness
+    let telemetryChart = null;
+
+    function getChartResponsiveConfig() {
+      const isMobile = window.innerWidth < 640;
+      const isTablet = window.innerWidth >= 640 && window.innerWidth < 1024;
+      return {
+        pointRadius: isMobile ? 1 : 2,
+        borderWidth: isMobile ? 1.5 : 2,
+        maxTicksX: isMobile ? 6 : (isTablet ? 8 : 12),
+        fontSize: isMobile ? 8.5 : 10,
+        showAxisTitle: !isMobile
+      };
+    }
+
+    function initChart() {
+      const ctx = document.getElementById('telemetryChart').getContext('2d');
+      const cfg = getChartResponsiveConfig();
+      
+      const labels = [];
+      const tempData = [];
+      const phData = [];
+      const tdsData = [];
+
+      for (let i = 23; i >= 0; i--) {
+        const d = new Date();
+        d.setHours(d.getHours() - i);
+        labels.push(d.getHours() + ':00');
+        
+        tempData.push(Number((23.8 + Math.sin(i / 3) * 0.9).toFixed(1)));
+        phData.push(Number((7.2 + Math.cos(i / 4) * 0.15).toFixed(2)));
+        tdsData.push(Math.round(200 + Math.sin(i / 2) * 25));
+      }
+
+      telemetryChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'อุณหภูมิน้ำ (°C)',
+              data: tempData,
+              borderColor: '#22d3ee',
+              backgroundColor: 'rgba(34, 211, 238, 0.1)',
+              borderWidth: cfg.borderWidth,
+              tension: 0.35,
+              yAxisID: 'yTemp',
+              pointRadius: cfg.pointRadius,
+            },
+            {
+              label: 'pH',
+              data: phData,
+              borderColor: '#34d399',
+              backgroundColor: 'rgba(52, 211, 153, 0.1)',
+              borderWidth: cfg.borderWidth,
+              tension: 0.35,
+              yAxisID: 'yPh',
+              pointRadius: cfg.pointRadius,
+            },
+            {
+              label: 'TDS (ppm)',
+              data: tdsData,
+              borderColor: '#fbbf24',
+              backgroundColor: 'rgba(251, 191, 36, 0.05)',
+              borderWidth: cfg.borderWidth > 1 ? 1.5 : 1,
+              borderDash: [4, 4],
+              tension: 0.35,
+              yAxisID: 'yTds',
+              pointRadius: cfg.pointRadius,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false,
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(6, 13, 31, 0.95)',
+              titleColor: '#fff',
+              bodyFont: { family: 'Prompt', size: 12 },
+              borderColor: 'rgba(255, 255, 255, 0.1)',
+              borderWidth: 1,
+              padding: 8,
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(255, 255, 255, 0.05)' },
+              ticks: { 
+                color: '#94a3b8', 
+                font: { family: 'JetBrains Mono', size: cfg.fontSize },
+                maxTicksLimit: cfg.maxTicksX,
+                maxRotation: 0,
+              }
+            },
+            yTemp: {
+              type: 'linear',
+              position: 'left',
+              min: 18,
+              max: 32,
+              grid: { color: 'rgba(255, 255, 255, 0.05)' },
+              ticks: { color: '#22d3ee', font: { family: 'JetBrains Mono', size: cfg.fontSize } },
+              title: { display: cfg.showAxisTitle, text: '°C', color: '#22d3ee' }
+            },
+            yPh: {
+              type: 'linear',
+              position: 'right',
+              min: 6.0,
+              max: 8.5,
+              grid: { drawOnChartArea: false },
+              ticks: { color: '#34d399', font: { family: 'JetBrains Mono', size: cfg.fontSize } },
+              title: { display: cfg.showAxisTitle, text: 'pH', color: '#34d399' }
+            },
+            yTds: {
+              type: 'linear',
+              position: 'right',
+              min: 50,
+              max: 500,
+              grid: { drawOnChartArea: false },
+              ticks: { color: '#fbbf24', font: { family: 'JetBrains Mono', size: cfg.fontSize } },
+              title: { display: cfg.showAxisTitle, text: 'ppm', color: '#fbbf24' }
+            }
+          }
+        }
+      });
+    }
+
+    // Auto adjust chart upon device orientation change / window resize
+    let chartResizeDebounce = null;
+    window.addEventListener('resize', () => {
+      if (chartResizeDebounce) clearTimeout(chartResizeDebounce);
+      chartResizeDebounce = setTimeout(() => {
+        if (telemetryChart) {
+          const cfg = getChartResponsiveConfig();
+          telemetryChart.options.scales.x.ticks.maxTicksLimit = cfg.maxTicksX;
+          telemetryChart.options.scales.x.ticks.font.size = cfg.fontSize;
+          telemetryChart.options.scales.yTemp.ticks.font.size = cfg.fontSize;
+          telemetryChart.options.scales.yTemp.title.display = cfg.showAxisTitle;
+          telemetryChart.options.scales.yPh.ticks.font.size = cfg.fontSize;
+          telemetryChart.options.scales.yPh.title.display = cfg.showAxisTitle;
+          telemetryChart.options.scales.yTds.ticks.font.size = cfg.fontSize;
+          telemetryChart.options.scales.yTds.title.display = cfg.showAxisTitle;
+          telemetryChart.data.datasets.forEach(ds => {
+            ds.pointRadius = cfg.pointRadius;
+            ds.borderWidth = cfg.borderWidth;
+          });
+          telemetryChart.update();
+        }
+      }, 200);
+    });
+
+    // ==============================================================
+    // WEB AUDIO API SYNTHESIZER (In-Browser Chime & Emergency Alert)
+    // ==============================================================
+    let soundEnabled = false;
+    let audioCtx = null;
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('btn-sound-toggle');
+      const icon = document.getElementById('sound-icon');
+      const label = document.getElementById('sound-label');
+
+      if (soundEnabled) {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        btn.className = "p-1.5 sm:p-2 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition-all text-xs flex items-center gap-1.5 shrink-0 min-h-[36px] sm:min-h-0 font-medium";
+        label.innerText = "เปิดเสียงแล้ว";
+        icon.setAttribute('data-lucide', 'volume-2');
+        playSuccessTone();
+        addEventLog('Dashboard', 'เปิดใช้งานระบบเสียงเตือนจำลอง (Audio Chime)', 'INFO');
+      } else {
+        btn.className = "p-1.5 sm:p-2 rounded-xl border border-white/10 text-slate-400 hover:text-cyan-300 hover:bg-white/5 transition-all text-xs flex items-center gap-1.5 shrink-0 min-h-[36px] sm:min-h-0";
+        label.innerText = "เสียงเตือน";
+        icon.setAttribute('data-lucide', 'volume-x');
+        addEventLog('Dashboard', 'ปิดระบบเสียงเตือนจำลอง', 'INFO');
+      }
+      lucide.createIcons();
+    }
+
+    function playTone(freq, type = 'sine', duration = 0.2, gainVol = 0.08) {
+      if (!soundEnabled || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (err) {}
+    }
+
+    function playAlertTone() {
+      if (!soundEnabled) return;
+      playTone(520, 'sawtooth', 0.18, 0.06);
+      setTimeout(() => playTone(415, 'sawtooth', 0.25, 0.07), 160);
+    }
+
+    function playSuccessTone() {
+      if (!soundEnabled) return;
+      playTone(523.25, 'sine', 0.15, 0.06); // C5
+      setTimeout(() => playTone(659.25, 'sine', 0.15, 0.06), 110); // E5
+      setTimeout(() => playTone(783.99, 'sine', 0.25, 0.08), 220); // G5
+    }
+
+    // ==============================================================
+    // DYNAMIC HISTORICAL CHART DATA GENERATOR (1h, 6h, 24h)
+    // ==============================================================
+    function generateChartData(span) {
+      const labels = [];
+      const tempData = [];
+      const phData = [];
+      const tdsData = [];
+
+      if (span === '1h') {
+        // 12 points, every 5 minutes
+        for (let i = 11; i >= 0; i--) {
+          const d = new Date();
+          d.setMinutes(d.getMinutes() - i * 5);
+          const mStr = d.getMinutes().toString().padStart(2, '0');
+          labels.push(`${d.getHours()}:${mStr}`);
+          tempData.push(Number((24.2 + Math.sin(i / 1.5) * 0.35).toFixed(1)));
+          phData.push(Number((7.24 + Math.cos(i / 2) * 0.06).toFixed(2)));
+          tdsData.push(Math.round(215 + Math.sin(i) * 8));
+        }
+      } else if (span === '6h') {
+        // 12 points, every 30 minutes
+        for (let i = 11; i >= 0; i--) {
+          const d = new Date();
+          d.setMinutes(d.getMinutes() - i * 30);
+          const mStr = d.getMinutes().toString().padStart(2, '0');
+          labels.push(`${d.getHours()}:${mStr}`);
+          tempData.push(Number((24.0 + Math.sin(i / 2) * 0.6).toFixed(1)));
+          phData.push(Number((7.22 + Math.cos(i / 2.5) * 0.1).toFixed(2)));
+          tdsData.push(Math.round(212 + Math.sin(i / 1.5) * 16));
+        }
+      } else {
+        // 24h: 24 points, every 1 hour
+        for (let i = 23; i >= 0; i--) {
+          const d = new Date();
+          d.setHours(d.getHours() - i);
+          labels.push(d.getHours() + ':00');
+          tempData.push(Number((23.8 + Math.sin(i / 3) * 0.9).toFixed(1)));
+          phData.push(Number((7.2 + Math.cos(i / 4) * 0.15).toFixed(2)));
+          tdsData.push(Math.round(200 + Math.sin(i / 2) * 25));
+        }
+      }
+
+      return { labels, tempData, phData, tdsData };
+    }
+
+    function changeChartSpan(span) {
+      document.querySelectorAll('[id^="btn-span-"]').forEach(btn => {
+        btn.className = "px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white transition-colors min-h-[32px] sm:min-h-[36px]";
+      });
+      const active = document.getElementById(`btn-span-${span}`);
+      if (active) {
+        active.className = "px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium min-h-[32px] sm:min-h-[36px]";
+      }
+
+      if (telemetryChart) {
+        const dataset = generateChartData(span);
+        telemetryChart.data.labels = dataset.labels;
+        telemetryChart.data.datasets[0].data = dataset.tempData;
+        telemetryChart.data.datasets[1].data = dataset.phData;
+        telemetryChart.data.datasets[2].data = dataset.tdsData;
+        telemetryChart.update();
+      }
+
+      const labelText = span === '1h' ? '1 ชั่วโมง' : span === '6h' ? '6 ชั่วโมง' : '24 ชั่วโมง';
+      addEventLog('Dashboard', `สลับช่วงเวลากราฟสถิติเป็น ${labelText}`, 'INFO');
+    }
+
+    // ==============================================================
+    // MAIN UI RENDER ENGINE & ANIMATION SYNCHRONIZATION
+    // ==============================================================
+    function updateDashboardUI() {
+      // 1. Update Gauges
+      document.getElementById('val-temp').innerText = state.temp.toFixed(1);
+      document.getElementById('val-ph').innerText = state.ph.toFixed(2);
+      document.getElementById('val-tds').innerText = Math.round(state.tds);
+
+      // Temperature Evaluation (Target 22 - 26 °C)
+      const badgeTemp = document.getElementById('badge-temp');
+      const barTemp = document.getElementById('bar-temp');
+      const tempPercent = Math.min(Math.max(((state.temp - 15) / 15) * 100, 5), 100);
+      barTemp.style.width = tempPercent + '%';
+
+      if (state.temp > 26.0) {
+        badgeTemp.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center gap-1";
+        badgeTemp.innerHTML = '<i data-lucide="snowflake" class="w-3.5 h-3.5"></i><span>น้ำร้อนเกิน (ทำความเย็น)</span>';
+        state.thermal_mode = 'cooling';
+      } else if (state.temp < 22.0) {
+        badgeTemp.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1";
+        badgeTemp.innerHTML = '<i data-lucide="flame" class="w-3.5 h-3.5"></i><span>น้ำเย็นเกิน (ทำความร้อน)</span>';
+        state.thermal_mode = 'heating';
+      } else {
+        badgeTemp.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1";
+        badgeTemp.innerHTML = '<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>เหมาะสม (22-26°C)</span>';
+        state.thermal_mode = 'standby';
+      }
+
+      // pH Evaluation (Target 7.0 - 7.5)
+      const badgePh = document.getElementById('badge-ph');
+      const barPh = document.getElementById('bar-ph');
+      barPh.style.width = Math.min(Math.max(((state.ph - 5.5) / 3.5) * 100, 5), 100) + '%';
+
+      if (state.ph < 6.8 || state.ph > 7.8) {
+        badgePh.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1";
+        badgePh.innerHTML = '<i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i><span>ภาวะอันตราย</span>';
+      } else if (state.ph < 7.0 || state.ph > 7.5) {
+        badgePh.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center gap-1";
+        badgePh.innerHTML = '<i data-lucide="alert-circle" class="w-3.5 h-3.5"></i><span>ช่วงเฝ้าระวัง</span>';
+      } else {
+        badgePh.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1";
+        badgePh.innerHTML = '<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>เป็นกลางสมดุล</span>';
+      }
+
+      // TDS Evaluation (Target 150 - 300 ppm)
+      const badgeTds = document.getElementById('badge-tds');
+      const barTds = document.getElementById('bar-tds');
+      barTds.style.width = Math.min(Math.max((state.tds / 500) * 100, 5), 100) + '%';
+
+      if (state.tds > 400) {
+        badgeTds.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1";
+        badgeTds.innerHTML = '<i data-lucide="alert-octagon" class="w-3.5 h-3.5"></i><span>ของเสียสูงมาก (เปลี่ยนน้ำ)</span>';
+      } else if (state.tds > 300) {
+        badgeTds.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center gap-1";
+        badgeTds.innerHTML = '<i data-lucide="info" class="w-3.5 h-3.5"></i><span>เริ่มมีตะกอนสะสม</span>';
+      } else {
+        badgeTds.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1";
+        badgeTds.innerHTML = '<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>น้ำสะอาดสมดุล</span>';
+      }
+
+      // 2. Update Submerged Heater Visual Animation Inside Aquarium
+      const heaterTube = document.getElementById('heater-tube');
+      const heaterCoils = document.getElementById('heater-coils');
+      const heaterLed = document.getElementById('heater-led');
+      const heaterTag = document.getElementById('heater-status-tag');
+      const cardHeaterInd = document.getElementById('card-heater-indicator');
+      const cardHeaterLbl = document.getElementById('card-heater-label');
+      const badgeThermal = document.getElementById('badge-thermal-state');
+      const thermalCard = document.getElementById('actuator-thermal-card');
+      const thermalDesc = document.getElementById('thermal-desc-text');
+
+      if (state.thermal_mode === 'heating') {
+        // Glowing orange/red for Heating
+        heaterTube.className = "w-4 flex-1 rounded-b-xl bg-orange-950/80 border-2 border-orange-500 relative flex flex-col items-center justify-between py-2 transition-all duration-500 heater-active-heating";
+        heaterCoils.querySelectorAll('div').forEach(d => d.className = "h-1 rounded bg-orange-500 shadow-md shadow-orange-500");
+        heaterLed.className = "w-2 h-2 rounded-full bg-orange-400 animate-ping";
+        heaterTag.className = "text-[9px] font-mono px-1.5 py-0.5 rounded bg-orange-950 text-orange-300 border border-orange-500/40 mt-1 font-bold animate-pulse";
+        heaterTag.innerText = "HEATING ON 🔥";
+
+        cardHeaterInd.className = "w-4 h-4 text-orange-400 animate-bounce";
+        cardHeaterLbl.className = "text-orange-300 font-medium";
+        cardHeaterLbl.innerText = "ฮีตเตอร์: กำลังอุ่นน้ำ";
+
+        thermalCard.className = "glass-card rounded-2xl p-5 flex flex-col justify-between border border-orange-500/40 bg-orange-950/20";
+        badgeThermal.className = "text-xs px-2.5 py-1 rounded-full font-mono bg-orange-500 text-white font-bold animate-pulse";
+        badgeThermal.innerText = "HEATING";
+        thermalDesc.innerText = `อุณหภูมิน้ำต่ำ (${state.temp.toFixed(1)}°C) ฮีตเตอร์กำลังแผ่ความร้อนรักษาอุณหภูมิ`;
+      } 
+      else if (state.thermal_mode === 'cooling') {
+        // Glowing frosty blue/cyan for Cooling
+        heaterTube.className = "w-4 flex-1 rounded-b-xl bg-cyan-950/80 border-2 border-cyan-400 relative flex flex-col items-center justify-between py-2 transition-all duration-500 heater-active-cooling";
+        heaterCoils.querySelectorAll('div').forEach(d => d.className = "h-1 rounded bg-cyan-400 shadow-md shadow-cyan-400");
+        heaterLed.className = "w-2 h-2 rounded-full bg-cyan-300 animate-ping";
+        heaterTag.className = "text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/40 mt-1 font-bold animate-pulse";
+        heaterTag.innerText = "COOLING ON ❄️";
+
+        cardHeaterInd.className = "w-4 h-4 text-cyan-400 animate-spin";
+        cardHeaterLbl.className = "text-cyan-300 font-medium";
+        cardHeaterLbl.innerText = "ฮีตเตอร์: กำลังทำความเย็น";
+
+        thermalCard.className = "glass-card rounded-2xl p-5 flex flex-col justify-between border border-cyan-500/40 bg-cyan-950/20";
+        badgeThermal.className = "text-xs px-2.5 py-1 rounded-full font-mono bg-cyan-500 text-white font-bold animate-pulse";
+        badgeThermal.innerText = "COOLING";
+        thermalDesc.innerText = `อุณหภูมิน้ำสูง (${state.temp.toFixed(1)}°C) กำลังลดอุณหภูมิเพื่อไม่ให้ปลาทองเครียด`;
+      } 
+      else {
+        // Standby
+        heaterTube.className = "w-4 flex-1 rounded-b-xl bg-slate-900/80 border border-white/30 relative flex flex-col items-center justify-between py-2 transition-all duration-500";
+        heaterCoils.querySelectorAll('div').forEach(d => d.className = "h-1 rounded bg-slate-700 transition-colors");
+        heaterLed.className = "w-2 h-2 rounded-full bg-emerald-500";
+        heaterTag.className = "text-[9px] font-mono px-1.5 py-0.5 rounded bg-ocean-950/90 text-slate-400 border border-white/10 mt-1";
+        heaterTag.innerText = "Heater: Standby";
+
+        cardHeaterInd.className = "w-4 h-4 text-slate-500";
+        cardHeaterLbl.className = "text-slate-400";
+        cardHeaterLbl.innerText = "ฮีตเตอร์: สแตนด์บาย";
+
+        thermalCard.className = "glass-card rounded-2xl p-5 flex flex-col justify-between";
+        badgeThermal.className = "text-xs px-2.5 py-1 rounded-full font-mono bg-slate-800 text-slate-400";
+        badgeThermal.innerText = "STANDBY";
+        thermalDesc.innerText = "อุณหภูมิอยู่ในช่วงเหมาะสม 22.0 - 26.0 °C เครื่องอยู่ในโหมดสแตนด์บาย";
+      }
+
+      // 3. Update ATO Water Refill Pump & Water Pouring Stream Animation
+      const atoStream = document.getElementById('ato-water-stream');
+      const pumpBlock = document.getElementById('submersible-pump-block');
+      const pumpSpinIcon = document.getElementById('pump-spin-icon');
+      const pumpBadge = document.getElementById('badge-pump-state');
+      const atoCard = document.getElementById('actuator-ato-card');
+      const atoStatusLabel = document.getElementById('ato-status-label');
+      const resPumpStatus = document.getElementById('reservoir-pump-status');
+
+      if (state.ato_pump) {
+        atoStream.classList.remove('hidden');
+        pumpBlock.className = "w-12 h-9 rounded-lg bg-blue-600 border-2 border-cyan-300 text-white flex items-center justify-center shadow-lg shadow-cyan-500/50 animate-pulse";
+        pumpSpinIcon.classList.add('animate-spin');
+        pumpBadge.className = "text-xs px-2.5 py-1 rounded-full font-mono bg-blue-500 text-white font-bold animate-pulse";
+        pumpBadge.innerText = "PUMPING";
+        atoCard.className = "glass-card rounded-2xl p-5 flex flex-col justify-between border border-blue-500/50 bg-blue-950/20";
+        atoStatusLabel.className = "font-mono text-cyan-300 font-bold flex items-center gap-1.5";
+        atoStatusLabel.innerHTML = '<span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span><span>กำลังสูบเติมน้ำ...</span>';
+        resPumpStatus.className = "text-cyan-300 font-mono font-bold animate-pulse";
+        resPumpStatus.innerText = "กำลังสูบน้ำ (Pumping)";
+      } else {
+        atoStream.classList.add('hidden');
+        pumpBlock.className = "w-12 h-9 rounded-lg bg-slate-800 border-2 border-white/20 flex items-center justify-center text-slate-400 shadow-lg transition-colors";
+        pumpSpinIcon.classList.remove('animate-spin');
+        pumpBadge.className = "text-xs px-2.5 py-1 rounded-full font-mono bg-slate-800 text-slate-400";
+        pumpBadge.innerText = "OFF";
+        atoCard.className = "glass-card rounded-2xl p-5 flex flex-col justify-between";
+        atoStatusLabel.className = "font-mono text-slate-400";
+        atoStatusLabel.innerText = "ระบบเติมน้ำ ATO: สแตนด์บาย";
+        resPumpStatus.className = "text-emerald-400 font-mono font-medium";
+        resPumpStatus.innerText = "สแตนด์บาย";
+      }
+
+      // 4. Update Water Level Visual Height in Both Tanks
+      document.getElementById('tank-water-body').style.height = state.tank_water_level + '%';
+      document.getElementById('header-tank-pct').innerText = `${Math.round(state.tank_water_level)}%`;
+
+      document.getElementById('reservoir-water-body').style.height = state.reservoir_level + '%';
+      document.getElementById('header-res-pct').innerText = `${Math.round(state.reservoir_level)}%`;
+      document.getElementById('reservoir-level-tag').innerText = `${Math.round(state.reservoir_level)}%`;
+
+      // Float Switches Visual Updates (Preserving Responsive Text & Padding)
+      const dotFloat1 = document.getElementById('dot-float1');
+      const tagFloat1 = document.getElementById('tag-float1');
+      if (state.float1_low) {
+        dotFloat1.className = "w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-amber-400 animate-ping border-2 border-ocean-950";
+        tagFloat1.className = "text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold whitespace-nowrap shadow";
+      } else {
+        dotFloat1.className = "w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-emerald-500 border-2 border-ocean-950";
+        tagFloat1.className = "text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded bg-ocean-950/90 text-slate-300 border border-white/10 whitespace-nowrap shadow";
+      }
+
+      const dotFloat2 = document.getElementById('dot-float2');
+      const tagFloat2 = document.getElementById('tag-float2');
+      if (state.float2_overflow) {
+        dotFloat2.className = "w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-rose-500 animate-ping border-2 border-ocean-950";
+        tagFloat2.className = "text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold whitespace-nowrap shadow";
+      } else {
+        dotFloat2.className = "w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-slate-700 border-2 border-ocean-950";
+        tagFloat2.className = "text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded bg-ocean-950/90 text-slate-300 border border-white/10 whitespace-nowrap shadow";
+      }
+
+      const float3Badge = document.getElementById('float3-badge');
+      if (state.float3_res_ready) {
+        float3Badge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold";
+        float3Badge.innerHTML = '<i data-lucide="shield-check" class="w-4 h-4"></i><span>ลูกลอย 3: มีน้ำพร้อมใช้งาน</span>';
+      } else {
+        float3Badge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs bg-rose-500/25 text-rose-300 border border-rose-500/50 font-bold animate-pulse";
+        float3Badge.innerHTML = '<i data-lucide="shield-alert" class="w-4 h-4 text-rose-400"></i><span>ลูกลอย 3: น้ำหมดถัง! (ตัดปั๊ม)</span>';
+      }
+
+      // Tank Header Overall Status
+      const condPill = document.getElementById('tank-condition-pill');
+      const condText = document.getElementById('tank-condition-text');
+      if (state.float2_overflow) {
+        condPill.className = "text-xs px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-300 border border-rose-500/40 font-bold flex items-center gap-1.5 animate-pulse";
+        condText.innerText = "เตือน: น้ำแตะระดับสูงสุด (กันล้น)";
+      } else if (state.float1_low) {
+        condPill.className = "text-xs px-2.5 py-1 rounded-full bg-blue-500/25 text-blue-300 border border-blue-500/40 font-bold flex items-center gap-1.5";
+        condText.innerText = "น้ำพร่อง — กำลังเติมน้ำอัตโนมัติ";
+      } else {
+        condPill.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium flex items-center gap-1.5";
+        condText.innerText = "สภาวะปกติ สมบูรณ์";
+      }
+
+      // 5. Update Emergency Alert Banner
+      evaluateAlertBanner();
+
+      // Timestamp
+      const now = new Date();
+      document.getElementById('sync-time').innerText = now.toTimeString().split(' ')[0];
+
+      // Re-trigger Lucide icons render
+      lucide.createIcons();
+    }
+
+    function evaluateAlertBanner() {
+      const banner = document.getElementById('alert-banner');
+      const title = document.getElementById('alert-title');
+      const desc = document.getElementById('alert-desc');
+      const iconBox = document.getElementById('alert-icon-box');
+
+      if (state.float2_overflow) {
+        banner.className = "rounded-2xl p-4 border transition-all duration-300 flex items-start sm:items-center justify-between gap-3 shadow-lg bg-rose-950/80 border-rose-500/50 text-white animate-pulse";
+        iconBox.className = "p-2 rounded-xl bg-rose-500/30 text-rose-300";
+        title.innerText = "🚨 วิกฤต: ลูกลอยตัวที่ 2 ตรวจพบน้ำแตะระดับสูงสุด (Overflow Cutoff)";
+        desc.innerText = "ระบบความปลอดภัยชั้นที่ 1 สั่งตัดการทำงานของปั๊มน้ำเติมอัตโนมัติทันที เพื่อป้องกันเหตุน้ำล้นตู้ปลา";
+        banner.classList.remove('hidden');
+      } else if (!state.float3_res_ready) {
+        banner.className = "rounded-2xl p-4 border transition-all duration-300 flex items-start sm:items-center justify-between gap-3 shadow-lg bg-amber-950/80 border-amber-500/50 text-white";
+        iconBox.className = "p-2 rounded-xl bg-amber-500/30 text-amber-300";
+        title.innerText = "⚠️ แจ้งเตือน: น้ำในถังสำรองหมด (Reservoir Empty Cutoff)";
+        desc.innerText = "ระบบความปลอดภัยชั้นที่ 2 สั่งระงับคำสั่งปั๊มน้ำอัตโนมัติ เพื่อป้องกันปั๊มทำงานแห้งจนเกิดความร้อนหรือมอเตอร์ไหม้";
+        banner.classList.remove('hidden');
+      } else if (state.temp > 26.0) {
+        banner.className = "rounded-2xl p-4 border transition-all duration-300 flex items-start sm:items-center justify-between gap-3 shadow-lg bg-cyan-950/80 border-cyan-500/50 text-white";
+        iconBox.className = "p-2 rounded-xl bg-cyan-500/30 text-cyan-300";
+        title.innerText = "❄️ อุณหภูมิน้ำสูงกว่าเกณฑ์ (> 26.0 °C)";
+        desc.innerText = `วัดได้ ${state.temp.toFixed(1)} °C ระบบสั่งฮีตเตอร์เข้าสู่โหมดทำความเย็นอัตโนมัติเพื่อลดอุณหภูมิ`;
+        banner.classList.remove('hidden');
+      } else if (state.temp < 22.0) {
+        banner.className = "rounded-2xl p-4 border transition-all duration-300 flex items-start sm:items-center justify-between gap-3 shadow-lg bg-rose-950/80 border-rose-500/50 text-white";
+        iconBox.className = "p-2 rounded-xl bg-rose-500/30 text-rose-300";
+        title.innerText = "🔥 อุณหภูมิน้ำต่ำกว่าเกณฑ์ (< 22.0 °C)";
+        desc.innerText = `วัดได้ ${state.temp.toFixed(1)} °C ระบบสั่งฮีตเตอร์ทำความร้อนรักษาอุณหภูมิให้ปลาทอง`;
+        banner.classList.remove('hidden');
+      } else if (state.tds > 400) {
+        banner.className = "rounded-2xl p-4 border transition-all duration-300 flex items-start sm:items-center justify-between gap-3 shadow-lg bg-amber-950/80 border-amber-500/50 text-white";
+        iconBox.className = "p-2 rounded-xl bg-amber-500/30 text-amber-300";
+        title.innerText = "⚠️ แจ้งเตือนของเสียสะสม: ปริมาณสารละลายรวม TDS สูงเกินเกณฑ์";
+        desc.innerText = `วัดได้ ${Math.round(state.tds)} ppm แนะนำให้ผู้เลี้ยงเตรียมเปลี่ยนถ่ายน้ำสะอาด 20-30%`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    // ==============================================================
+    // ATO PUMP ACTIVE TIMER & SAFETY TIMEOUT ENGINE
+    // ==============================================================
+    function startAtoTimer() {
+      stopAtoTimer();
+      atoTimerInterval = setInterval(() => {
+        atoSecondsCount++;
+        const m = Math.floor(atoSecondsCount / 60).toString().padStart(2, '0');
+        const s = (atoSecondsCount % 60).toString().padStart(2, '0');
+        const timerElem = document.getElementById('pump-timer');
+        if (timerElem) {
+          timerElem.innerText = `${m}:${s} / 03:00`;
+          timerElem.className = "text-[10px] text-cyan-300 font-mono block mt-1 animate-pulse font-bold";
+        }
+
+        // Safety Cutoff Rule: 3 minutes max pump runtime!
+        if (atoSecondsCount >= 180) {
+          stopAtoTimer();
+          state.ato_pump = false;
+          playAlertTone();
+          addEventLog('ระบบความปลอดภัย', '🚨 ปั๊มน้ำเติมอัตโนมัติทำงานเกินเวลา 3 นาที (Timeout Cutoff) สั่งตัดปั๊มน้ำทันทีเพื่อความปลอดภัย', 'ALERT');
+          updateDashboardUI();
+        }
+      }, 1000);
+    }
+
+    function stopAtoTimer() {
+      if (atoTimerInterval) {
+        clearInterval(atoTimerInterval);
+        atoTimerInterval = null;
+      }
+    }
+
+    // ==============================================================
+    // INTERACTIVE ANIMATION CONTROLS (Water Drop, Refill, Heater Auto-Recovery)
+    // ==============================================================
+    function simulateWaterDrop() {
+      if (waterAnimInterval) clearInterval(waterAnimInterval);
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      addEventLog('จำลองสภาวะ', 'จำลองการระเหยของน้ำในตู้ปลา ระดับน้ำค่อยๆ ลดต่ำลง...', 'WARN');
+      
+      waterAnimInterval = setInterval(() => {
+        if (state.tank_water_level > 58) {
+          state.tank_water_level -= 1.5;
+          if (state.tank_water_level <= 62) {
+            state.float1_low = true;
+          }
+          updateDashboardUI();
+        } else {
+          clearInterval(waterAnimInterval);
+          addEventLog('สวิตช์ลูกลอย 1', 'ระดับน้ำต่ำกว่าขีดลูกลอยตัวที่ 1 (ตรวจพบน้ำพร่อง)', 'WARN');
+        }
+      }, 200);
+    }
+
+    function simulateRefillStart() {
+      if (waterAnimInterval) clearInterval(waterAnimInterval);
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      state.ato_pump = true;
+      state.float1_low = true;
+      atoSecondsCount = 0;
+      startAtoTimer();
+      addEventLog('ระบบเติมน้ำ (ATO)', 'ปั๊มน้ำ 12V เริ่มสูบน้ำสะอาดจากถังสำรองลงสู่ตู้ปลาหลัก', 'INFO');
+      updateDashboardUI();
+
+      waterAnimInterval = setInterval(() => {
+        if (state.tank_water_level < 78) {
+          state.tank_water_level += 1.5;
+          state.reservoir_level = Math.max(state.reservoir_level - 0.9, 10);
+          updateDashboardUI();
+        } else {
+          clearInterval(waterAnimInterval);
+          stopAtoTimer();
+          state.ato_pump = false;
+          state.float1_low = false;
+          playSuccessTone();
+          addEventLog('ระบบเติมน้ำ (ATO)', '✅ ระดับน้ำกลับคืนสู่ระดับปกติ (78%) เรียบร้อย ปั๊มน้ำตัดการทำงาน', 'NORMAL');
+          updateDashboardUI();
+        }
+      }, 300);
+    }
+
+    function simulateHeaterTest(mode) {
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      if (waterAnimInterval) clearInterval(waterAnimInterval);
+
+      if (mode === 'heat') {
+        state.temp = 20.2;
+        state.thermal_mode = 'heating';
+        playAlertTone();
+        addEventLog('เครื่องปรับอุณหภูมิ', 'อุณหภูมิน้ำลดเหลือ 20.2°C (< 22°C) -> ฮีตเตอร์เริ่มแผ่ความร้อน (สังเกตแสงสีส้มเรืองที่ตัวฮีตเตอร์)', 'WARN');
+        updateDashboardUI();
+
+        let step = 0;
+        scenarioTimer = setInterval(() => {
+          step++;
+          state.temp = Math.min(state.temp + 0.5, 24.2);
+          updateDashboardUI();
+          if (state.temp >= 24.2) {
+            clearInterval(scenarioTimer);
+            state.thermal_mode = 'standby';
+            playSuccessTone();
+            addEventLog('เครื่องปรับอุณหภูมิ', '✅ อุณหภูมิกลับคืนสู่ช่วงปลอดภัย 24.2°C ฮีตเตอร์ตัดการทำงานกลับสู่โหมดสแตนด์บาย', 'NORMAL');
+            updateDashboardUI();
+          }
+        }, 750);
+      } else {
+        state.temp = 28.2;
+        state.thermal_mode = 'cooling';
+        playAlertTone();
+        addEventLog('เครื่องปรับอุณหภูมิ', 'อุณหภูมิน้ำแตะ 28.2°C (> 26°C) -> ฮีตเตอร์เริ่มทำความเย็น (สังเกตแสงสีฟ้าเรืองที่ตัวฮีตเตอร์)', 'WARN');
+        updateDashboardUI();
+
+        let step = 0;
+        scenarioTimer = setInterval(() => {
+          step++;
+          state.temp = Math.max(state.temp - 0.5, 24.2);
+          updateDashboardUI();
+          if (state.temp <= 24.2) {
+            clearInterval(scenarioTimer);
+            state.thermal_mode = 'standby';
+            playSuccessTone();
+            addEventLog('เครื่องปรับอุณหภูมิ', '✅ อุณหภูมิลดลงสู่ช่วงปลอดภัย 24.2°C ฮีตเตอร์ตัดการทำงานกลับสู่โหมดสแตนด์บาย', 'NORMAL');
+            updateDashboardUI();
+          }
+        }, 750);
+      }
+    }
+
+    // ==============================================================
+    // PRESENTATION SCENARIOS ENGINE (Judges Demo Suite - Full Lifecycle)
+    // ==============================================================
+    let scenarioTimer = null;
+
+    function showSimBanner(title, desc, phase = 'กำลังแก้ไขอัตโนมัติ') {
+      const banner = document.getElementById('sim-lifecycle-banner');
+      if (!banner) return;
+      banner.classList.remove('hidden');
+      document.getElementById('sim-status-title').innerText = title;
+      document.getElementById('sim-status-desc').innerText = desc;
+      document.getElementById('sim-phase-badge').innerText = phase;
+      document.getElementById('sim-progress-bar').style.width = '0%';
+    }
+
+    function updateSimProgress(pct, desc = null) {
+      const bar = document.getElementById('sim-progress-bar');
+      if (bar) bar.style.width = Math.min(Math.max(pct, 0), 100) + '%';
+      if (desc) document.getElementById('sim-status-desc').innerText = desc;
+    }
+
+    function hideSimBanner(delayMs = 2800) {
+      setTimeout(() => {
+        const banner = document.getElementById('sim-lifecycle-banner');
+        if (banner) banner.classList.add('hidden');
+      }, delayMs);
+    }
+
+    function triggerScenario(type) {
+      // Clear all active timers
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      if (waterAnimInterval) clearInterval(waterAnimInterval);
+      stopAtoTimer();
+      atoSecondsCount = 0;
+      document.getElementById('pump-timer').innerText = "00:00 (สแตนด์บาย)";
+
+      if (type === 'normal') {
+        state.temp = 24.2;
+        state.ph = 7.24;
+        state.tds = 215;
+        state.float1_low = false;
+        state.float2_overflow = false;
+        state.float3_res_ready = true;
+        state.thermal_mode = 'standby';
+        state.ato_pump = false;
+        state.tank_water_level = 78;
+        state.reservoir_level = 85;
+        
+        hideSimBanner(0);
+        playSuccessTone();
+        addEventLog('จำลองสภาวะ', 'ตั้งค่าตู้ปลาสู่สภาวะปกติสมบูรณ์ (Temp 24.2°C, pH 7.24, TDS 215ppm)', 'NORMAL');
+        updateDashboardUI();
+        syncTunerControls();
+      } 
+      else if (type === 'hot') {
+        // SCENARIO 2: WATER OVERHEATS -> HEATER COOLS WATER -> GRADUALLY RECOVERS TO 24.2°C
+        state.temp = 28.2;
+        state.thermal_mode = 'cooling';
+        playAlertTone();
+        showSimBanner(
+          '🎬 กำลังจำลอง: น้ำร้อนเกิน 26°C (วัดได้ 28.2°C)', 
+          'เครื่องปรับอุณหภูมิเริ่มทำความเย็นอัตโนมัติ (สังเกตแสงสีฟ้าที่ฮีตเตอร์) กำลังปรับอุณหภูมิลดลง...',
+          'ระบบทำความเย็นทำงาน'
+        );
+        addEventLog('เครื่องปรับอุณหภูมิ', 'อุณหภูมิน้ำสูงแตะ 28.2 °C (> 26°C) -> สั่งฮีตเตอร์เข้าสู่โหมดทำความเย็นอัตโนมัติ', 'WARN');
+        updateDashboardUI();
+        syncTunerControls();
+
+        let step = 0;
+        const totalSteps = 10;
+        scenarioTimer = setInterval(() => {
+          step++;
+          state.temp = Math.max(state.temp - 0.4, 24.2);
+          const progress = Math.round((step / totalSteps) * 100);
+          updateSimProgress(progress, `ฮีตเตอร์กำลังทำความเย็น: อุณหภูมิลดลงเหลือ ${state.temp.toFixed(1)} °C`);
+          updateDashboardUI();
+          syncTunerControls();
+
+          if (state.temp <= 24.3) {
+            clearInterval(scenarioTimer);
+            state.temp = 24.2;
+            state.thermal_mode = 'standby';
+            playSuccessTone();
+            document.getElementById('sim-phase-badge').className = "text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-medium";
+            document.getElementById('sim-phase-badge').innerText = "✅ สำเร็จ: สู่สภาวะปกติ";
+            document.getElementById('sim-status-desc').innerText = "อุณหภูมิลดลงสู่ 24.2°C (ช่วงปลอดภัย 22-26°C) ฮีตเตอร์ตัดการทำงานกลับสู่โหมดสแตนด์บายอัตโนมัติ";
+            addEventLog('เครื่องปรับอุณหภูมิ', '✅ อุณหภูมิลดลงสู่ 24.2 °C (ช่วงเหมาะสม) -> เครื่องตัดการทำงานและกลับสู่โหมดสแตนด์บาย', 'NORMAL');
+            updateDashboardUI();
+            syncTunerControls();
+            hideSimBanner(3500);
+          }
+        }, 600);
+      } 
+      else if (type === 'cold') {
+        // SCENARIO 3: WATER TOO COLD -> HEATER HEATS WATER -> GRADUALLY RECOVERS TO 24.2°C
+        state.temp = 20.2;
+        state.thermal_mode = 'heating';
+        playAlertTone();
+        showSimBanner(
+          '🎬 กำลังจำลอง: น้ำเย็นเกินเกณฑ์ (วัดได้ 20.2°C)', 
+          'ฮีตเตอร์เริ่มแผ่ความร้อนรักษาอุณหภูมิ (สังเกตแสงสีส้มเรืองที่ฮีตเตอร์) กำลังอุ่นน้ำเพิ่มขึ้น...',
+          'ระบบทำความร้อนทำงาน'
+        );
+        addEventLog('เครื่องปรับอุณหภูมิ', 'อุณหภูมิน้ำลดเหลือ 20.2 °C (< 22°C) -> สั่งฮีตเตอร์แผ่ความร้อนรักษาอุณหภูมิปลาทอง', 'WARN');
+        updateDashboardUI();
+        syncTunerControls();
+
+        let step = 0;
+        const totalSteps = 10;
+        scenarioTimer = setInterval(() => {
+          step++;
+          state.temp = Math.min(state.temp + 0.42, 24.2);
+          const progress = Math.round((step / totalSteps) * 100);
+          updateSimProgress(progress, `ฮีตเตอร์กำลังอุ่นน้ำ: อุณหภูมิเพิ่มขึ้นเป็น ${state.temp.toFixed(1)} °C`);
+          updateDashboardUI();
+          syncTunerControls();
+
+          if (state.temp >= 24.1) {
+            clearInterval(scenarioTimer);
+            state.temp = 24.2;
+            state.thermal_mode = 'standby';
+            playSuccessTone();
+            document.getElementById('sim-phase-badge').className = "text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-medium";
+            document.getElementById('sim-phase-badge').innerText = "✅ สำเร็จ: สู่สภาวะปกติ";
+            document.getElementById('sim-status-desc').innerText = "อุณหภูมิเพิ่มขึ้นถึง 24.2°C (ช่วงปลอดภัย 22-26°C) ฮีตเตอร์ตัดการทำงานกลับสู่โหมดสแตนด์บายอัตโนมัติ";
+            addEventLog('เครื่องปรับอุณหภูมิ', '✅ อุณหภูมิเพิ่มขึ้นถึง 24.2 °C (ช่วงเหมาะสม) -> ฮีตเตอร์ตัดการทำงานและกลับสู่โหมดสแตนด์บาย', 'NORMAL');
+            updateDashboardUI();
+            syncTunerControls();
+            hideSimBanner(3500);
+          }
+        }, 600);
+      } 
+      else if (type === 'low_water') {
+        // SCENARIO 4: WATER DROPS -> ATO PUMP TURNS ON -> POURS WATER -> RECOVERS TO 78%
+        state.tank_water_level = 56;
+        state.float1_low = true;
+        state.float2_overflow = false;
+        state.float3_res_ready = true;
+        state.ato_pump = true;
+        startAtoTimer();
+
+        showSimBanner(
+          '🎬 กำลังจำลอง: น้ำระเหยลดต่ำ (เหลือ 56%)', 
+          'ลูกลอย 1 ตรวจพบน้ำพร่อง -> ปั๊ม ATO เปิดสูบน้ำสะอาดเติมตู้ปลา (สังเกตสายน้ำสีฟ้าที่ไหลลงจากท่อ)...',
+          'ปั๊ม ATO กำลังเติมน้ำ'
+        );
+        addEventLog('ระบบเติมน้ำ (ATO)', 'ระดับน้ำลดแตะลูกลอย 1 -> สั่งเปิดปั๊ม 12V สูบน้ำสะอาดจากถังสำรองเติมเข้าตู้ปลา', 'INFO');
+        updateDashboardUI();
+        syncTunerControls();
+
+        let step = 0;
+        const totalSteps = 10;
+        scenarioTimer = setInterval(() => {
+          step++;
+          state.tank_water_level = Math.min(state.tank_water_level + 2.4, 78);
+          state.reservoir_level = Math.max(state.reservoir_level - 1.1, 74);
+          const progress = Math.round((step / totalSteps) * 100);
+          updateSimProgress(progress, `ระดับน้ำในตู้ปลาเพิ่มขึ้นเป็น ${Math.round(state.tank_water_level)}% (ถังสำรองเหลือ ${Math.round(state.reservoir_level)}%)`);
+          updateDashboardUI();
+
+          if (state.tank_water_level >= 78) {
+            clearInterval(scenarioTimer);
+            state.tank_water_level = 78;
+            state.float1_low = false;
+            state.ato_pump = false;
+            stopAtoTimer();
+            playSuccessTone();
+            document.getElementById('sim-phase-badge').className = "text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-medium";
+            document.getElementById('sim-phase-badge').innerText = "✅ สำเร็จ: น้ำเต็มขีดปกติ";
+            document.getElementById('sim-status-desc').innerText = "ระดับน้ำในตู้ปลาเต็มขีดปกติ (78%) ลูกลอย 1 ปลดคำสั่ง ปั๊มน้ำตัดการทำงานอัตโนมัติ";
+            addEventLog('ระบบเติมน้ำ (ATO)', '✅ ระดับน้ำในตู้ปลาคืนสู่ขีดปกติ (78%) -> ปั๊มน้ำตัดการทำงานอัตโนมัติเรียบร้อย', 'NORMAL');
+            updateDashboardUI();
+            syncTunerControls();
+            hideSimBanner(3500);
+          }
+        }, 500);
+      } 
+      else if (type === 'overflow') {
+        // SCENARIO 5: OVERFLOW TRIGGER -> CUTOFF ACTIVATES -> SETTLES BACK TO 78%
+        state.float2_overflow = true;
+        state.ato_pump = false;
+        state.tank_water_level = 95;
+
+        playAlertTone();
+        showSimBanner(
+          '🚨 กำลังจำลอง: น้ำแตะระดับสูงสุด (Float 2 ทำงาน)', 
+          'ระบบความปลอดภัยชั้นที่ 1 สั่งตัดปั๊มน้ำทันทีเพื่อป้องกันเหตุน้ำล้นตู้! (กำลังระบายน้ำส่วนเกินกลับสู่ปกติ...)',
+          'ตัดฉุกเฉินชั้นที่ 1'
+        );
+        addEventLog('ระบบความปลอดภัย', '🚨 ลูกลอยตัวที่ 2 สัมผัสน้ำระดับสูงสุด -> ตัดปั๊มน้ำฉุกเฉินชั้นที่ 1 ทันที (ป้องกันน้ำล้น)', 'ALERT');
+        updateDashboardUI();
+        syncTunerControls();
+
+        // Hold emergency display for 2.5 seconds, then gradually settle back
+        setTimeout(() => {
+          scenarioTimer = setInterval(() => {
+            state.tank_water_level = Math.max(state.tank_water_level - 3.5, 78);
+            updateSimProgress(
+              Math.round(((95 - state.tank_water_level) / 17) * 100), 
+              `ระดับน้ำลดลงเหลือ ${Math.round(state.tank_water_level)}%...`
+            );
+            updateDashboardUI();
+
+            if (state.tank_water_level <= 78) {
+              clearInterval(scenarioTimer);
+              state.tank_water_level = 78;
+              state.float2_overflow = false;
+              playSuccessTone();
+              document.getElementById('sim-phase-badge').className = "text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-medium";
+              document.getElementById('sim-phase-badge').innerText = "✅ สำเร็จ: สู่สภาวะปกติ";
+              document.getElementById('sim-status-desc').innerText = "ระดับน้ำลดลงสู่ระดับปกติ สวิตช์ลูกลอยตัวที่ 2 ปลดสถานะฉุกเฉิน ระบบคืนสู่ความปลอดภัย";
+              addEventLog('ระบบความปลอดภัย', '✅ ระดับน้ำลดลงสู่ระดับปกติ (78%) -> ลูกลอยตัวที่ 2 ปลดสถานะฉุกเฉินเรียบร้อย', 'NORMAL');
+              updateDashboardUI();
+              syncTunerControls();
+              hideSimBanner(3500);
+            }
+          }, 450);
+        }, 2500);
+      } 
+      else if (type === 'empty_res') {
+        // SCENARIO 6: RESERVOIR EMPTY -> PUMP BLOCKED -> REFILL SIMULATED -> READY
+        state.float3_res_ready = false;
+        state.ato_pump = false;
+        state.reservoir_level = 8;
+        playAlertTone();
+
+        showSimBanner(
+          '⚠️ กำลังจำลอง: น้ำในถังสำรองหมด (เหลือ 8%)', 
+          'ระบบความปลอดภัยชั้นที่ 2 บล็อกคำสั่งปั๊มน้ำ เพื่อป้องกันปั๊มทำงานแห้งจนไหม้! (กำลังจำลองการเติมน้ำใหม่...)',
+          'บล็อกปั๊มชั้นที่ 2'
+        );
+        addEventLog('ระบบความปลอดภัย', '⚠️ ลูกลอย 3 ตรวจพบน้ำในถังสำรองหมด -> บล็อกปั๊มน้ำ ATO ป้องกันปั๊มทำงานแห้งจนไหม้', 'ALERT');
+        updateDashboardUI();
+        syncTunerControls();
+
+        // Hold empty display for 2.5 seconds, then simulate refilling clean water into reservoir
+        setTimeout(() => {
+          scenarioTimer = setInterval(() => {
+            state.reservoir_level = Math.min(state.reservoir_level + 15, 85);
+            updateSimProgress(
+              Math.round(((state.reservoir_level - 8) / 77) * 100), 
+              `กำลังเติมน้ำสะอาดลงถังสำรอง: ปริมาณน้ำ ${Math.round(state.reservoir_level)}%`
+            );
+            updateDashboardUI();
+
+            if (state.reservoir_level >= 85) {
+              clearInterval(scenarioTimer);
+              state.reservoir_level = 85;
+              state.float3_res_ready = true;
+              playSuccessTone();
+              document.getElementById('sim-phase-badge').className = "text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-medium";
+              document.getElementById('sim-phase-badge').innerText = "✅ สำเร็จ: ถังสำรองพร้อม";
+              document.getElementById('sim-status-desc').innerText = "เติมน้ำสะอาดลงในถังสำรองเต็มแล้ว (85%) สวิตช์ลูกลอย 3 ปลดบล็อก ปั๊มน้ำพร้อมทำงานตามปกติ";
+              addEventLog('ระบบความปลอดภัย', '✅ เติมน้ำสะอาดลงถังสำรองเรียบร้อย (85%) -> ลูกลอย 3 ปลดบล็อก ปั๊มน้ำพร้อมทำงาน', 'NORMAL');
+              updateDashboardUI();
+              syncTunerControls();
+              hideSimBanner(3500);
+            }
+          }, 450);
+        }, 2500);
+      }
+    }
+
+    // ==============================================================
+    // MANUAL PARAMETER TUNER (Interactive Slider Drawer Controls)
+    // ==============================================================
+    function toggleManualTuner() {
+      const drawer = document.getElementById('manual-tuner-drawer');
+      const arrow = document.getElementById('manual-tuner-arrow');
+      if (drawer.classList.contains('hidden')) {
+        drawer.classList.remove('hidden');
+        arrow.innerText = "▲ ซ่อนแผงปรับแต่ง";
+        syncTunerControls();
+      } else {
+        drawer.classList.add('hidden');
+        arrow.innerText = "▼ เปิดแผงปรับแต่ง";
+      }
+    }
+
+    function syncTunerControls() {
+      const sTemp = document.getElementById('slider-temp');
+      const sPh = document.getElementById('slider-ph');
+      const sTds = document.getElementById('slider-tds');
+      if (sTemp) {
+        sTemp.value = state.temp.toFixed(1);
+        document.getElementById('slider-temp-val').innerText = `${state.temp.toFixed(1)} °C`;
+      }
+      if (sPh) {
+        sPh.value = state.ph.toFixed(2);
+        document.getElementById('slider-ph-val').innerText = `${state.ph.toFixed(2)} pH`;
+      }
+      if (sTds) {
+        sTds.value = Math.round(state.tds);
+        document.getElementById('slider-tds-val').innerText = `${Math.round(state.tds)} ppm`;
+      }
+      const c1 = document.getElementById('chk-float1');
+      const c2 = document.getElementById('chk-float2');
+      const c3 = document.getElementById('chk-float3');
+      if (c1) c1.checked = state.float1_low;
+      if (c2) c2.checked = state.float2_overflow;
+      if (c3) c3.checked = state.float3_res_ready;
+    }
+
+    function onManualTempChange(val) {
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      state.temp = parseFloat(val);
+      document.getElementById('slider-temp-val').innerText = `${state.temp.toFixed(1)} °C`;
+      updateDashboardUI();
+    }
+
+    function onManualPhChange(val) {
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      state.ph = parseFloat(val);
+      document.getElementById('slider-ph-val').innerText = `${state.ph.toFixed(2)} pH`;
+      updateDashboardUI();
+    }
+
+    function onManualTdsChange(val) {
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      state.tds = parseFloat(val);
+      document.getElementById('slider-tds-val').innerText = `${Math.round(state.tds)} ppm`;
+      updateDashboardUI();
+    }
+
+    function onManualFloatToggle(idx, checked) {
+      if (scenarioTimer) clearInterval(scenarioTimer);
+      if (idx === 1) {
+        state.float1_low = checked;
+        addEventLog('ลูกลอย 1', checked ? 'จำลองน้ำพร่อง -> แจ้งเตือนสวิตช์ลูกลอย 1' : 'ลูกลอย 1 คืนสู่ระดับปกติ', checked ? 'WARN' : 'NORMAL');
+      } else if (idx === 2) {
+        state.float2_overflow = checked;
+        if (checked) {
+          state.ato_pump = false;
+          playAlertTone();
+        }
+        addEventLog('ลูกลอย 2 (กันล้น)', checked ? '🚨 จำลองน้ำแตะระดับสูงสุด -> ตัดปั๊มน้ำฉุกเฉินชั้น 1' : 'ลูกลอย 2 ปลดสถานะฉุกเฉิน', checked ? 'ALERT' : 'NORMAL');
+      } else if (idx === 3) {
+        state.float3_res_ready = checked;
+        if (!checked) {
+          state.ato_pump = false;
+          playAlertTone();
+        }
+        addEventLog('ลูกลอย 3 (ถังสำรอง)', checked ? 'ถังสำรองมีน้ำพร้อมใช้งาน' : '⚠️ จำลองน้ำในถังหมด -> บล็อกปั๊มน้ำกันไหม้ชั้น 2', checked ? 'NORMAL' : 'ALERT');
+      }
+      updateDashboardUI();
+    }
+
+    // ==============================================================
+    // EXPORT EVENT LOG TO CSV (With Thai UTF-8 BOM Support)
+    // ==============================================================
+    function exportLogsToCsv() {
+      const tbody = document.getElementById('event-log-tbody');
+      const rows = tbody.querySelectorAll('tr');
+      if (!rows || rows.length === 0) {
+        alert('ยังไม่มีข้อมูลประวัติการทำงานในระบบ');
+        return;
+      }
+
+      let csv = '\uFEFF'; // UTF-8 BOM
+      csv += 'เวลา (Time),อุปกรณ์/เซ็นเซอร์ (Module),เหตุการณ์/การสั่งการ (Message),สถานะ (Status)\r\n';
+
+      rows.forEach(r => {
+        const cols = r.querySelectorAll('td');
+        if (cols.length >= 4) {
+          const time = cols[0].innerText.replace(/"/g, '""').trim();
+          const module = cols[1].innerText.replace(/"/g, '""').trim();
+          const message = cols[2].innerText.replace(/"/g, '""').trim();
+          const status = cols[3].innerText.replace(/"/g, '""').trim();
+          csv += `"${time}","${module}","${message}","${status}"\r\n`;
+        }
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+      const timeStr = now.toTimeString().split(' ')[0].replace(/:/g, '');
+      link.href = url;
+      link.download = `GoldfishCare_EventLog_${dateStr}_${timeStr}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      addEventLog('Dashboard', 'ส่งออกไฟล์บันทึกประวัติ (CSV) เรียบร้อยแล้ว', 'INFO');
+    }
+
+    // Event Log System
+    function addEventLog(module, message, status = 'NORMAL') {
+      const tbody = document.getElementById('event-log-tbody');
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0];
+
+      let badgeClass = "text-emerald-400 bg-emerald-500/10 border-emerald-500/20";
+      if (status === 'WARN') badgeClass = "text-amber-400 bg-amber-500/10 border-amber-500/20";
+      if (status === 'ALERT') badgeClass = "text-rose-400 bg-rose-500/10 border-rose-500/20 font-bold";
+      if (status === 'INFO') badgeClass = "text-cyan-400 bg-cyan-500/10 border-cyan-500/20";
+
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-white/[0.02] transition-colors";
+      tr.innerHTML = `
+        <td class="py-2 sm:py-2.5 px-2.5 sm:px-3 text-slate-400 whitespace-nowrap">${timeStr}</td>
+        <td class="py-2 sm:py-2.5 px-2.5 sm:px-3 font-sans font-medium text-slate-200 whitespace-nowrap">${module}</td>
+        <td class="py-2 sm:py-2.5 px-2.5 sm:px-3 font-sans text-slate-300">${message}</td>
+        <td class="py-2 sm:py-2.5 px-2.5 sm:px-3 text-right whitespace-nowrap">
+          <span class="inline-block px-2 py-0.5 rounded text-[10px] border ${badgeClass}">${status}</span>
+        </td>
+      `;
+      tbody.prepend(tr);
+
+      while (tbody.children.length > 20) {
+        tbody.removeChild(tbody.lastChild);
+      }
+    }
+
+    function clearEventLogs() {
+      document.getElementById('event-log-tbody').innerHTML = '';
+      addEventLog('Dashboard', 'ล้างประวัติการทำงานเรียบร้อย', 'INFO');
+    }
+
+    // Live ESP32-S3 Polling Mode
+    async function fetchEspStatus() {
+      if (currentMode !== 'live') return;
+
+      const endpoint = `http://${espBaseIp}/api/status`;
+      try {
+        const response = await fetch(endpoint, { signal: AbortSignal.timeout(1800) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        
+        const data = await response.json();
+        
+        state.temp = data.sensors.temperature;
+        state.ph = data.sensors.ph;
+        state.tds = data.sensors.tds;
+        
+        state.float1_low = data.floats.float1_low_water;
+        state.float2_overflow = data.floats.float2_overflow_cutoff;
+        state.float3_res_ready = data.floats.float3_reservoir_ready;
+        
+        state.ato_pump = data.actuators.ato_pump;
+        state.air_pump_24h = true;
+
+        if (data.actuators.heater_cooling) {
+          state.thermal_mode = 'cooling';
+        } else if (data.actuators.heater_heating) {
+          state.thermal_mode = 'heating';
+        } else {
+          state.thermal_mode = 'standby';
+        }
+
+        document.getElementById('conn-badge').className = "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono";
+        document.getElementById('conn-text').innerText = `ESP32-S3 ออนไลน์ (${espBaseIp})`;
+
+        // Parse diagnostics metrics
+        if (data.system) {
+          const rssi = data.system.wifi_rssi || -55;
+          const heap = Math.round((data.system.free_heap || 182400) / 1024);
+          const uptimeMin = Math.floor((data.system.uptime_seconds || 0) / 60);
+          const dRssi = document.getElementById('diag-rssi');
+          const dHeap = document.getElementById('diag-heap');
+          const dUptime = document.getElementById('diag-uptime');
+          if (dRssi) dRssi.innerText = `Wi-Fi: ${rssi} dBm`;
+          if (dHeap) dHeap.innerText = `RAM: ${heap} KB`;
+          if (dUptime) dUptime.innerText = `Uptime: ${uptimeMin}m`;
+        }
+
+        if (data.actuators && data.actuators.ato_pump) {
+          atoSecondsCount = data.actuators.ato_runtime_sec || atoSecondsCount;
+          const m = Math.floor(atoSecondsCount / 60).toString().padStart(2, '0');
+          const s = (atoSecondsCount % 60).toString().padStart(2, '0');
+          const pTimer = document.getElementById('pump-timer');
+          if (pTimer) pTimer.innerText = `${m}:${s} / 03:00`;
+        }
+        updateDashboardUI();
+      } catch (err) {
+        document.getElementById('conn-badge').className = "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono";
+        document.getElementById('conn-text').innerText = "ESP32 ขาดการเชื่อมต่อ (กำลังลองใหม่...)";
+      }
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      const btnSim = document.getElementById('btn-mode-sim');
+      const btnLive = document.getElementById('btn-mode-live');
+      const liveConfigBar = document.getElementById('live-config-bar');
+
+      if (mode === 'sim') {
+        btnSim.className = "px-3 py-1.5 rounded-lg font-medium transition-all bg-cyan-500 text-white shadow-sm flex items-center gap-1.5";
+        btnLive.className = "px-3 py-1.5 rounded-lg font-medium transition-all text-slate-400 hover:text-slate-200 flex items-center gap-1.5";
+        liveConfigBar.classList.add('hidden');
+        document.getElementById('conn-badge').className = "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-mono";
+        document.getElementById('conn-text').innerText = "โหมดจำลอง (Presentation Demo)";
+        if (pollingInterval) clearInterval(pollingInterval);
+        addEventLog('Dashboard', 'เปิดใช้งานโหมดจำลอง (Presentation Demo)', 'INFO');
+      } else {
+        btnLive.className = "px-3 py-1.5 rounded-lg font-medium transition-all bg-emerald-600 text-white shadow-sm flex items-center gap-1.5";
+        btnSim.className = "px-3 py-1.5 rounded-lg font-medium transition-all text-slate-400 hover:text-slate-200 flex items-center gap-1.5";
+        liveConfigBar.classList.remove('hidden');
+        document.getElementById('conn-badge').className = "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono";
+        document.getElementById('conn-text').innerText = "กำลังเชื่อมต่อ ESP32-S3...";
+        
+        if (pollingInterval) clearInterval(pollingInterval);
+        fetchEspStatus();
+        pollingInterval = setInterval(fetchEspStatus, 2000);
+        addEventLog('Dashboard', `เชื่อมต่อฮาร์ดแวร์จริงที่ IP: ${espBaseIp}`, 'INFO');
+      }
+    }
+
+    function applyEspIp() {
+      const ip = document.getElementById('esp-ip').value.trim();
+      if (ip) {
+        espBaseIp = ip;
+        document.getElementById('current-endpoint-ip').innerText = ip;
+        addEventLog('Network', `เปลี่ยนเป้าหมาย IP เป็น ${ip}`, 'INFO');
+        fetchEspStatus();
+      }
+    }
+
+    // Startup Initialization
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      initChart();
+      updateDashboardUI();
+
+      addEventLog('System', 'ระบบเริ่มต้นทำงาน: ไมโครคอนโทรลเลอร์ ESP32-S3 พร้อม', 'NORMAL');
+      addEventLog('Thermal Guard', 'เครื่องปรับอุณหภูมิ (ฮีตเตอร์ทำความร้อน/เย็น) พร้อมทำงานอัตโนมัติ', 'NORMAL');
+      addEventLog('Air Pump', 'ปั๊มลมเติมออกซิเจนเปิดทำงานอัตโนมัติตลอด 24 ชั่วโมง', 'NORMAL');
+      addEventLog('Safety Guard', 'เปิดระบบความปลอดภัย 2 ชั้น (ลูกลอยกันล้น + ป้องกันปั๊มไหม้)', 'NORMAL');
+      addEventLog('Sensors', 'เซ็นเซอร์ DS18B20, pH, TDS สอบเทียบและอ่านค่าปกติ', 'NORMAL');
+
+      // Subtle live jitter simulation in Sim mode
+      setInterval(() => {
+        if (currentMode === 'sim') {
+          state.temp += (Math.random() - 0.5) * 0.05;
+          state.ph += (Math.random() - 0.5) * 0.01;
+          state.tds += (Math.random() - 0.5) * 0.4;
+          updateDashboardUI();
+        }
+      }, 2500);
+    });
+  </script>
+</body>
+</html>

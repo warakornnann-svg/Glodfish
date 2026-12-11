@@ -687,7 +687,8 @@
           <span id="conn-text">กำลังเชื่อมต่อ...</span>
         </div>
         <div class="seg" role="group" aria-label="เลือกแหล่งข้อมูล">
-          <button id="btn-mode-live" class="active" onclick="setMode('live')">บอร์ดจริง</button>
+          <button id="btn-mode-cloud" class="active" onclick="setMode('cloud')">ออนไลน์</button>
+          <button id="btn-mode-live" onclick="setMode('live')">Wi-Fi ภายใน</button>
           <button id="btn-mode-demo" onclick="setMode('demo')">ตัวอย่าง</button>
         </div>
       </div>
@@ -922,9 +923,10 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
     const TELEGRAM_BOT_TOKEN = '9180625746:AAHmb_Rf1C57ZF95ZG4zOo1jpiPK1hS9Lwg';
+    const FIREBASE_DB_URL = 'https://glodfish-7be70-default-rtdb.asia-southeast1.firebasedatabase.app';
 
     const state = {
-      mode: localStorage.getItem('goldfish_mode') || (location.protocol === 'https:' ? 'demo' : 'live'), // 'live' | 'demo'
+      mode: localStorage.getItem('goldfish_mode') || 'cloud', // 'cloud' | 'live' | 'demo'
       espIp: localStorage.getItem('goldfish_esp_ip') || 'goldfish.local',
       tgChatId: localStorage.getItem('goldfish_tg_chat_id') || '',
       lastTgAlertAt: 0,
@@ -1246,6 +1248,49 @@
       }
     }
 
+    /* ---------- Firebase Cloud API (เข้าถึงได้จากนอกบ้าน) ---------- */
+    async function fetchCloudStatus() {
+      if (state.mode !== 'cloud' || fetchInFlight) return;
+      fetchInFlight = true;
+      try {
+        const resp = await fetch(`${FIREBASE_DB_URL}/aquarium/status.json`, { signal: AbortSignal.timeout(4500) });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        if (!data) {
+          setConnStatus('warn', 'รอข้อมูลจากบอร์ด ESP32...');
+          return;
+        }
+
+        state.temp = Number(data.temperature ?? state.temp);
+        state.ph = Number(data.ph ?? state.ph);
+        state.tds = Number(data.tds ?? state.tds);
+        state.tempValid = data.temp_valid !== false;
+        state.heaterOn = !!data.heater_on;
+        if (data.heater_control === 'auto' || data.heater_control === 'on' || data.heater_control === 'off') {
+          state.heaterControl = data.heater_control;
+        }
+        state.wifiRssi = data.wifi_rssi ?? null;
+
+        const serverTime = Number(data.server_time || 0);
+        const ageMs = serverTime ? (Date.now() - serverTime) : 0;
+        const timeStr = serverTime ? new Date(serverTime).toTimeString().slice(0, 8) : nowTimeStr();
+        el('sync-time').textContent = timeStr;
+        el('wifi-rssi').textContent = state.wifiRssi !== null ? `Wi-Fi ${state.wifiRssi} dBm` : '';
+
+        if (serverTime && ageMs > 25000) {
+          setConnStatus('warn', `บอร์ดออฟไลน์ (${timeStr})`);
+        } else {
+          setConnStatus('ok', 'ออนไลน์ (Cloud)');
+          pushHistoryPoint(timeStr.slice(0, 5), state.temp, state.ph, state.tds);
+        }
+        renderAll();
+      } catch (_) {
+        setConnStatus('danger', 'เชื่อมต่อ Cloud ไม่สำเร็จ');
+      } finally {
+        fetchInFlight = false;
+      }
+    }
+
     async function setHeaterMode(mode) {
       state.heaterControl = mode;
       if (state.mode === 'demo') {
@@ -1257,6 +1302,23 @@
       }
 
       renderAll();
+      if (state.mode === 'cloud') {
+        try {
+          const resp = await fetch(`${FIREBASE_DB_URL}/aquarium/command.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ heater: mode, updated_at: Date.now() }),
+            signal: AbortSignal.timeout(4500)
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          setConnStatus('info', 'ส่งคำสั่งแล้ว รอบอร์ดตอบกลับ...');
+          setTimeout(fetchCloudStatus, 2500);
+        } catch (_) {
+          setConnStatus('danger', 'ส่งคำสั่งไป Cloud ไม่สำเร็จ');
+        }
+        return;
+      }
+
       try {
         const resp = await fetch(`http://${state.espIp}/api/heater?state=${mode}`, { signal: AbortSignal.timeout(3500) });
         if (resp.ok) {
@@ -1326,9 +1388,11 @@
     }
 
     function setMode(mode) {
+      if (mode !== 'cloud' && mode !== 'live' && mode !== 'demo') mode = 'cloud';
       state.mode = mode;
       try { localStorage.setItem('goldfish_mode', mode); } catch (_) {}
 
+      el('btn-mode-cloud').classList.toggle('active', mode === 'cloud');
       el('btn-mode-live').classList.toggle('active', mode === 'live');
       el('btn-mode-demo').classList.toggle('active', mode === 'demo');
       el('connect-bar').classList.toggle('hidden', mode !== 'live');
@@ -1336,6 +1400,10 @@
       stopAllTimers();
       if (mode === 'demo') {
         startDemo();
+      } else if (mode === 'cloud') {
+        setConnStatus('warn', 'กำลังเชื่อมต่อ Cloud...');
+        fetchCloudStatus();
+        pollTimer = setInterval(fetchCloudStatus, 3000);
       } else {
         historyLoaded = false;
         setConnStatus('warn', 'กำลังเชื่อมต่อ...');

@@ -42,6 +42,9 @@ const char* MDNS_HOST = "goldfish"; // http://goldfish.local
 const char* TELEGRAM_BOT_TOKEN = "9180625746:AAHmb_Rf1C57ZF95ZG4zOo1jpiPK1hS9Lwg";
 String      telegramChatId     = "";
 
+// Firebase Realtime Database (สำหรับดูค่าและสั่งงานจากนอกบ้านผ่านเว็บ Vercel)
+const char* FIREBASE_DB_URL = "https://glodfish-7be70-default-rtdb.asia-southeast1.firebasedatabase.app";
+
 // ===================== 2. กำหนดขา GPIO ตามที่ต่อจริง =====================
 constexpr int ONE_WIRE_BUS = 19; // GPIO 19 : เซ็นเซอร์อุณหภูมิ DS18B20
 constexpr int TDS_PIN      = 1;  // GPIO 1  : เซ็นเซอร์ TDS (ADC1)
@@ -118,6 +121,11 @@ bool          telegramStateInitialized = false;
 constexpr unsigned long TELEGRAM_POLL_MS            = 15000UL;                    // เช็กข้อความบอททุก 15 วินาที
 constexpr unsigned long TELEGRAM_ALERT_COOLDOWN_MS  = 15UL * 60UL * 1000UL;       // แจ้งเตือนวิกฤตซ้ำทุก 15 นาที
 constexpr unsigned long TELEGRAM_REPORT_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // รายงานสถานะปกติอัตโนมัติทุก 6 ชั่วโมง
+
+// สถานะ Firebase Realtime Database
+unsigned long lastFirebaseSyncMs   = 0;
+String        lastFirebaseCmd      = "";
+constexpr unsigned long FIREBASE_SYNC_MS = 4000UL; // ซิงก์ข้อมูลขึ้น Firebase ทุก 4 วินาที
 
 // ===================== 5. ฟังก์ชันช่วยควบคุมรีเลย์ =====================
 void setRelay(int pin, bool on) {
@@ -613,6 +621,67 @@ void checkTelegramAlerts() {
   }
 }
 
+// ===================== 11.6 ซิงก์ข้อมูลกับ Firebase Realtime Database =====================
+void syncFirebase() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(3500);
+
+  // 1) ดึงคำสั่งควบคุมฮีตเตอร์จากหน้าเว็บ (/aquarium/command.json)
+  String cmdUrl = String(FIREBASE_DB_URL) + "/aquarium/command.json";
+  if (http.begin(client, cmdUrl)) {
+    int code = http.GET();
+    if (code == 200) {
+      String payload = http.getString();
+      String incoming = "";
+      if (payload.indexOf("\"on\"") >= 0) incoming = "on";
+      else if (payload.indexOf("\"off\"") >= 0) incoming = "off";
+      else if (payload.indexOf("\"auto\"") >= 0) incoming = "auto";
+
+      if (incoming.length() > 0 && incoming != lastFirebaseCmd) {
+        lastFirebaseCmd = incoming;
+        if (heaterControlMode != incoming) {
+          heaterControlMode = incoming;
+          updateHeaterRelay();
+          checkTelegramAlerts();
+          Serial.println("[Firebase] รับคำสั่งฮีตเตอร์จากคลาวด์: " + heaterControlMode);
+        }
+      }
+    }
+    http.end();
+  }
+
+  server.handleClient();
+
+  // 2) ส่งสถานะเซ็นเซอร์และอุปกรณ์ล่าสุดขึ้น Firebase (/aquarium/status.json)
+  String statusUrl = String(FIREBASE_DB_URL) + "/aquarium/status.json";
+  String json = "{";
+  json += "\"temperature\":" + String(currentTemp, 1) + ",";
+  json += "\"ph\":" + String(currentPh, 2) + ",";
+  json += "\"tds\":" + String(currentTds) + ",";
+  json += "\"temp_valid\":" + String(tempSensorValid ? "true" : "false") + ",";
+  json += "\"heater_on\":" + String(heaterOn ? "true" : "false") + ",";
+  json += "\"heater_control\":\"" + heaterControlMode + "\",";
+  json += "\"air_pump_24h\":true,";
+  json += "\"wifi_rssi\":" + String(WiFi.RSSI()) + ",";
+  json += "\"uptime_seconds\":" + String(millis() / 1000UL) + ",";
+  json += "\"ip\":\"" + WiFi.localIP().toString() + "\",";
+  json += "\"server_time\":{\".sv\":\"timestamp\"}";
+  json += "}";
+
+  if (http.begin(client, statusUrl)) {
+    http.addHeader("Content-Type", "application/json");
+    int code = http.PUT(json);
+    if (code != 200) {
+      Serial.printf("[Firebase] ส่งสถานะไม่สำเร็จ (HTTP %d)\n", code);
+    }
+    http.end();
+  }
+}
+
 // ===================== 12. SETUP & LOOP =====================
 void setup() {
   Serial.begin(115200);
@@ -674,6 +743,11 @@ void loop() {
   if (now - lastTelegramPollMs >= TELEGRAM_POLL_MS) {
     lastTelegramPollMs = now;
     pollTelegramUpdates();
+  }
+
+  if (now - lastFirebaseSyncMs >= FIREBASE_SYNC_MS) {
+    lastFirebaseSyncMs = now;
+    syncFirebase();
   }
 
   if (now - lastHistoryMs >= HISTORY_INTERVAL_MS) {
